@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
-import { useParams, useSearchParams } from 'react-router-dom';
-import { getCourierShiftDetail } from '../api/couriers';
+import { AlertTriangle, ChevronRight, RefreshCw } from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { getCourierShiftDetail, getCourierShiftDocuments } from '../api/couriers';
 import { Button } from '../components/Button';
 import { DateTimeValue } from '../components/DateTimeValue';
 import { EmptyState } from '../components/EmptyState';
@@ -15,7 +15,12 @@ import {
   getPaymentTotalWithServiceFee,
 } from '../lib/orderTotals';
 import { queryKeys } from '../lib/query';
-import type { CourierReportOrder, PaymentTypeSummary } from '../types/api';
+import { shiftDocumentUrl } from '../lib/shiftDocuments';
+import type {
+  CourierReportOrder,
+  CourierShiftDocumentSummary,
+  PaymentTypeSummary,
+} from '../types/api';
 
 export function CourierShiftDetailPage() {
   const { shiftId } = useParams();
@@ -88,6 +93,8 @@ export function CourierShiftDetailPage() {
         />
       </section>
 
+      {shiftId ? <ShiftDocumentsBlock shiftId={shiftId} courierId={courierId} /> : null}
+
       <section className="rounded-none border border-line bg-card p-4 shadow-none">
         <h2 className="section-title text-ink">Типы оплаты</h2>
         {paymentTypes.length ? (
@@ -130,6 +137,102 @@ export function CourierShiftDetailPage() {
         )}
       </section>
     </div>
+  );
+}
+
+function ShiftDocumentsBlock({
+  shiftId,
+  courierId,
+}: {
+  shiftId: string;
+  courierId: string;
+}) {
+  const documentsQuery = useQuery({
+    queryKey: queryKeys.courierShiftDocuments(shiftId, courierId),
+    queryFn: () => getCourierShiftDocuments({ shiftId, courierId, limit: 50 }),
+  });
+
+  const documents = documentsQuery.data?.documents ?? [];
+
+  return (
+    <section className="overflow-hidden rounded-none border border-line bg-card shadow-none">
+      <div className="border-b border-line px-4 py-3">
+        <h2 className="section-title text-ink">Документы смены</h2>
+      </div>
+      {documentsQuery.isLoading ? (
+        <p className="px-4 py-5 text-sm text-muted">Загрузка документов…</p>
+      ) : documentsQuery.isError ? (
+        <div className="flex items-center justify-between gap-3 px-4 py-5 text-sm">
+          <p className="text-accent">{documentsQuery.error.message}</p>
+          <Button
+            variant="secondary"
+            className="min-h-9 px-3 py-1.5"
+            onClick={() => void documentsQuery.refetch()}
+          >
+            Повторить
+          </Button>
+        </div>
+      ) : documents.length ? (
+        <ul className="divide-y divide-line">
+          {documents.map((item) => (
+            <ShiftDocumentItem key={item.document_id} document={item} />
+          ))}
+        </ul>
+      ) : (
+        <p className="px-4 py-5 text-sm text-muted">
+          Документов пока нет: он формируется при закрытии смены.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function ShiftDocumentItem({ document }: { document: CourierShiftDocumentSummary }) {
+  const pending = toNumber(document.pending_orders_count);
+
+  return (
+    <li>
+      <Link
+        to={shiftDocumentUrl(document.document_id)}
+        className="flex items-center gap-3 px-4 py-3 transition hover:bg-mutedSurface"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-semibold text-ink">
+              {safeText(document.title, `Документ смены № ${document.document_id}`)}
+            </p>
+            {document.is_supplement ? (
+              <span className="label-text border border-line px-2 py-0.5 text-muted">
+                Дополнительный
+              </span>
+            ) : null}
+            {pending > 0 ? (
+              <span className="label-text border border-accent px-2 py-0.5 text-accent">
+                В пути: {pending}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            Сформирован <DateTimeValue value={document.created_at} />
+          </p>
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            <span className="text-muted">
+              К выплате курьеру:{' '}
+              <span className="font-semibold text-ink">
+                <MoneyValue value={document.totals?.payout_total} />
+              </span>
+            </span>
+            <span className="text-muted">
+              Наличные к сдаче:{' '}
+              <span className="font-semibold text-ink">
+                <MoneyValue value={document.totals?.cash_amount} />
+              </span>
+            </span>
+          </div>
+        </div>
+        <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
+      </Link>
+    </li>
   );
 }
 

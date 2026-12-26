@@ -3,6 +3,7 @@ import { Layout } from './components/Layout';
 import { useAuthStore } from './store/auth';
 import { CourierLocationsPage } from './pages/CourierLocationsPage';
 import { CourierReportsPage } from './pages/CourierReportsPage';
+import { CourierShiftDocumentPage } from './pages/CourierShiftDocumentPage';
 import { CourierShiftDetailPage } from './pages/CourierShiftDetailPage';
 import { CourierShiftsPage } from './pages/CourierShiftsPage';
 import { LoginPage } from './pages/LoginPage';
@@ -41,6 +42,10 @@ export function App() {
           <Route
             path="/couriers/shifts/:shiftId"
             element={<CourierShiftDetailPage />}
+          />
+          <Route
+            path="/couriers/shift-documents/:documentId"
+            element={<CourierShiftDocumentPage />}
           />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

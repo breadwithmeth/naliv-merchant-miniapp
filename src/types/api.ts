@@ -270,3 +270,77 @@ export type PaymentTypeSummary = {
   total_amount?: number | string | null;
   amount?: number | string | null;
 };
+
+export type CourierShiftDocumentTotals = {
+  orders_count?: number | string | null;
+  delivered_orders?: number | string | null;
+  credited_cancellations?: number | string | null;
+  auto_closed_orders?: number | string | null;
+  delivery_earnings?: number | string | null;
+  tips_amount?: number | string | null;
+  payout_total?: number | string | null;
+  cash_orders_count?: number | string | null;
+  cash_amount?: number | string | null;
+  offset?: number | string | null;
+  courier_to_deposit?: number | string | null;
+  company_to_pay?: number | string | null;
+};
+
+export type CourierShiftDocumentSummary = {
+  document_id: number;
+  title?: string | null;
+  shift_id?: number | null;
+  courier?: { courier_id?: number | null; name?: string | null } | null;
+  sequence?: number | null;
+  is_supplement?: boolean | null;
+  shift_started_at?: string | null;
+  shift_ended_at?: string | null;
+  created_at?: string | null;
+  totals?: CourierShiftDocumentTotals | null;
+  pending_orders_count?: number | null;
+};
+
+export type CourierShiftDocumentOrder = {
+  order_id: number;
+  order_uuid?: string | null;
+  business_id?: number | null;
+  business_name?: string | null;
+  status?: number | null;
+  status_name?: string | null;
+  status_at?: string | null;
+  payment_type?: string | null;
+  is_cash?: boolean | null;
+  delivery_pay?: number | string | null;
+  tips?: number | string | null;
+  payout?: number | string | null;
+  cash_amount?: number | string | null;
+  auto_closed?: boolean | null;
+};
+
+export type CourierShiftDocumentPendingOrder = {
+  order_id: number;
+  order_uuid?: string | null;
+  business_id?: number | null;
+  business_name?: string | null;
+  status?: number | null;
+  status_name?: string | null;
+};
+
+export type CourierShiftDocument = Omit<
+  CourierShiftDocumentSummary,
+  'pending_orders_count'
+> & {
+  business?: { business_id?: number | null; name?: string | null } | null;
+  orders?: CourierShiftDocumentOrder[];
+  pending_orders?: CourierShiftDocumentPendingOrder[];
+  related_documents?: Array<{
+    document_id: number;
+    title?: string | null;
+    created_at?: string | null;
+  }>;
+};
+
+export type CourierShiftDocumentsData = {
+  documents?: CourierShiftDocumentSummary[];
+  pagination?: Pagination;
+};

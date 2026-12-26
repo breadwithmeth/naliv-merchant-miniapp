@@ -4,6 +4,8 @@ import type {
   CourierLocationsData,
   CourierReportData,
   CourierShift,
+  CourierShiftDocument,
+  CourierShiftDocumentsData,
 } from '../types/api';
 
 export async function getCourierLocations(orderId?: string | number) {
@@ -70,4 +72,36 @@ export async function getCourierShiftDetail(params: {
   );
 
   return unwrapData(payload);
+}
+
+export async function getCourierShiftDocuments(params: {
+  courierId?: string | number;
+  shiftId?: string | number;
+  page?: number;
+  limit?: number;
+} = {}) {
+  const searchParams = new URLSearchParams();
+  if (params.courierId) searchParams.set('courier_id', String(params.courierId));
+  if (params.shiftId) searchParams.set('shift_id', String(params.shiftId));
+  if (params.page) searchParams.set('page', String(params.page));
+  if (params.limit) searchParams.set('limit', String(params.limit));
+
+  const suffix = searchParams.toString() ? `?${searchParams.toString()}` : '';
+  const payload = await request<ApiEnvelope<CourierShiftDocumentsData>>(
+    `/api/businesses/reports/courier-shift-documents${suffix}`,
+  );
+
+  const data = unwrapData(payload);
+  return {
+    documents: data?.documents ?? [],
+    pagination: data?.pagination,
+  };
+}
+
+export async function getCourierShiftDocument(documentId: string | number) {
+  const payload = await request<ApiEnvelope<{ document?: CourierShiftDocument }>>(
+    `/api/businesses/reports/courier-shift-documents/${documentId}`,
+  );
+
+  return unwrapData(payload)?.document ?? null;
 }

@@ -205,3 +205,50 @@ textarea {
     }
   }
 }
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  #root {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .telegram-safe-shell {
+    padding: 0 !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .print-document,
+  .print-document * {
+    color: #000 !important;
+    background: transparent !important;
+    border-color: #999 !important;
+  }
+
+  .print-document .page-title {
+    font-size: 1.5rem;
+  }
+
+  .print-document .overflow-hidden,
+  .print-document .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  .print-document tr,
+  .print-document dl > div {
+    break-inside: avoid;
+  }
+
+  .print-document a {
+    text-decoration: none;
+  }
+}

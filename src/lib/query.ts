@@ -10,4 +10,12 @@ export const queryKeys = {
     ['courier-shifts', courierId ? String(courierId) : 'all'] as const,
   courierShift: (shiftId: string | number, courierId: string | number) =>
     ['courier-shift', String(shiftId), String(courierId)] as const,
+  courierShiftDocuments: (shiftId?: string | number, courierId?: string | number) =>
+    [
+      'courier-shift-documents',
+      shiftId ? String(shiftId) : 'all',
+      courierId ? String(courierId) : 'all',
+    ] as const,
+  courierShiftDocument: (documentId: string | number) =>
+    ['courier-shift-document', String(documentId)] as const,
 };
