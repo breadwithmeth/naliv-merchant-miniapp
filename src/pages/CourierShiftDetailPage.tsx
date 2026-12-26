@@ -1,26 +1,24 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ChevronRight, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getCourierShiftDetail, getCourierShiftDocuments } from '../api/couriers';
 import { Button } from '../components/Button';
 import { DateTimeValue } from '../components/DateTimeValue';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { Kpi } from '../components/Kpi';
 import { LoadingState } from '../components/LoadingState';
 import { MoneyValue } from '../components/MoneyValue';
+import { ScrollShadow } from '../components/ScrollShadow';
 import { StatusBadge } from '../components/StatusBadge';
-import { buildAddressText, safeText, toInt, toNumber } from '../lib/format';
+import { buildAddressText, formatTime, safeText, toInt, toNumber } from '../lib/format';
 import {
   getOrderTotalWithServiceFee,
   getPaymentTotalWithServiceFee,
 } from '../lib/orderTotals';
 import { queryKeys } from '../lib/query';
 import { shiftDocumentUrl } from '../lib/shiftDocuments';
-import type {
-  CourierReportOrder,
-  CourierShiftDocumentSummary,
-  PaymentTypeSummary,
-} from '../types/api';
+import type { CourierReportOrder, CourierShiftDocumentSummary } from '../types/api';
 
 export function CourierShiftDetailPage() {
   const { shiftId } = useParams();
@@ -36,9 +34,9 @@ export function CourierShiftDetailPage() {
   if (!courierId) {
     return (
       <EmptyState
-        title="Не указан courier_id"
-        message="Для загрузки смены backend требует ID курьера."
-        icon={<AlertTriangle className="h-6 w-6" />}
+        title="Не указан курьер"
+        message="Откройте смену из списка смен — для загрузки нужен ID курьера."
+        icon={<AlertTriangle />}
       />
     );
   }
@@ -64,202 +62,106 @@ export function CourierShiftDetailPage() {
     : toNumber(shift.totals?.total_amount ?? shift.total_amount);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="page-title text-ink">
-            Смена #{String(shift.shift_id ?? shift.id ?? shiftId)}
-          </h1>
-          <p className="mt-1 text-sm text-muted">
+    <div>
+      <Link
+        to="/couriers/shifts"
+        className="-ml-1 mb-2 inline-flex h-touch items-center gap-1 text-body font-medium text-fg-2 hover:text-fg"
+      >
+        <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+        Смены
+      </Link>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="page-title">Смена № {String(shift.shift_id ?? shift.id ?? shiftId)}</h1>
+          <p className="mt-2 text-body text-fg-2">
             Курьер: {safeText(shift.courier?.name ?? shift.courier?.login, `ID ${courierId}`)}
           </p>
         </div>
         <Button
-          variant="secondary"
+          variant="ghost"
+          size="icon"
           onClick={() => void shiftQuery.refetch()}
-          icon={<RefreshCw className="h-4 w-4" />}
-        >
-          Обновить
-        </Button>
+          disabled={shiftQuery.isFetching}
+          aria-label="Обновить смену"
+          icon={
+            <RefreshCw
+              className={shiftQuery.isFetching ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
+              aria-hidden="true"
+            />
+          }
+        />
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Начало" value={<DateTimeValue value={shift.started_at} />} />
-        <Metric label="Окончание" value={<DateTimeValue value={shift.ended_at} />} />
-        <Metric label="Заказы" value={toNumber(shift.totals?.orders_count ?? shift.orders_count)} />
-        <Metric
-          label="Сумма"
-          value={<MoneyValue value={shiftTotal} />}
-        />
+      <section className="mt-8 grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-4 md:gap-x-6">
+        <Kpi size="sm" label="Начало" value={formatTime(shift.started_at) || '—'} note={formatDateOnly(shift.started_at)} />
+        <Kpi size="sm" label="Окончание" value={formatTime(shift.ended_at) || '—'} note={formatDateOnly(shift.ended_at)} />
+        <Kpi size="sm" label="Заказы" value={toNumber(shift.totals?.orders_count ?? shift.orders_count)} />
+        <Kpi size="sm" label="Сумма" value={<MoneyValue value={shiftTotal} />} />
       </section>
 
-      {shiftId ? <ShiftDocumentsBlock shiftId={shiftId} courierId={courierId} /> : null}
+      {shiftId ? <ShiftDocumentsSection shiftId={shiftId} courierId={courierId} /> : null}
 
-      <section className="rounded-none border border-line bg-card p-4 shadow-none">
-        <h2 className="section-title text-ink">Типы оплаты</h2>
+      <section className="mt-10 border-t border-line pt-3">
+        <h2 className="label-text">Типы оплаты</h2>
         {paymentTypes.length ? (
-          <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+          <dl className="mt-1">
             {paymentTypes.map((type) => (
-              <PaymentTypeBlock key={safeText(type.name)} type={type} />
+              <div
+                key={safeText(type.name)}
+                className="flex items-baseline justify-between gap-3 border-b border-line py-2.5 last:border-b-0"
+              >
+                <dt className="min-w-0">
+                  <span className="font-medium">{safeText(type.name)}</span>
+                  <span className="num ml-2 text-small text-fg-2">
+                    заказов: {toNumber(type.orders)}
+                  </span>
+                </dt>
+                <dd className="font-semibold">
+                  <MoneyValue value={getPaymentTotalWithServiceFee(type)} />
+                </dd>
+              </div>
             ))}
-          </div>
+          </dl>
         ) : (
-          <p className="mt-3 text-sm text-muted">Backend не передал разрез по оплате.</p>
+          <p className="mt-2 text-small text-fg-2">Разрез по оплате не передан.</p>
         )}
       </section>
 
-      <section className="overflow-hidden rounded-none border border-line bg-card shadow-none">
-        <div className="border-b border-line px-4 py-3">
-          <h2 className="section-title text-ink">Заказы смены</h2>
-        </div>
+      <section className="mt-10 border-t border-line pt-3">
+        <h2 className="label-text">Заказы смены</h2>
         {orders.length ? (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-line text-sm">
-              <thead className="bg-mutedSurface text-left label-text text-muted">
+          <ScrollShadow className="mt-1" label="Заказы смены">
+            <table className="data-table min-w-[760px]">
+              <thead>
                 <tr>
-                  <th className="px-4 py-3">ID</th>
-                  <th className="px-4 py-3">Статус</th>
-                  <th className="px-4 py-3">Адрес</th>
-                  <th className="px-4 py-3">Тип оплаты</th>
-                  <th className="px-4 py-3">Сумма</th>
-                  <th className="px-4 py-3">Создан</th>
+                  <th scope="col">№</th>
+                  <th scope="col">Статус</th>
+                  <th scope="col">Адрес</th>
+                  <th scope="col">Оплата</th>
+                  <th scope="col" className="!text-right">Сумма</th>
+                  <th scope="col">Создан</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody>
                 {orders.map((order) => (
                   <OrderRow key={String(order.order_id)} order={order} />
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollShadow>
         ) : (
-          <p className="px-4 py-5 text-sm text-muted">Заказы не переданы backend.</p>
+          <p className="mt-2 text-small text-fg-2">Заказы не переданы.</p>
         )}
       </section>
     </div>
   );
 }
 
-function ShiftDocumentsBlock({
-  shiftId,
-  courierId,
-}: {
-  shiftId: string;
-  courierId: string;
-}) {
-  const documentsQuery = useQuery({
-    queryKey: queryKeys.courierShiftDocuments(shiftId, courierId),
-    queryFn: () => getCourierShiftDocuments({ shiftId, courierId, limit: 50 }),
-  });
-
-  const documents = documentsQuery.data?.documents ?? [];
-
-  return (
-    <section className="overflow-hidden rounded-none border border-line bg-card shadow-none">
-      <div className="border-b border-line px-4 py-3">
-        <h2 className="section-title text-ink">Документы смены</h2>
-      </div>
-      {documentsQuery.isLoading ? (
-        <p className="px-4 py-5 text-sm text-muted">Загрузка документов…</p>
-      ) : documentsQuery.isError ? (
-        <div className="flex items-center justify-between gap-3 px-4 py-5 text-sm">
-          <p className="text-accent">{documentsQuery.error.message}</p>
-          <Button
-            variant="secondary"
-            className="min-h-9 px-3 py-1.5"
-            onClick={() => void documentsQuery.refetch()}
-          >
-            Повторить
-          </Button>
-        </div>
-      ) : documents.length ? (
-        <ul className="divide-y divide-line">
-          {documents.map((item) => (
-            <ShiftDocumentItem key={item.document_id} document={item} />
-          ))}
-        </ul>
-      ) : (
-        <p className="px-4 py-5 text-sm text-muted">
-          Документов пока нет: он формируется при закрытии смены.
-        </p>
-      )}
-    </section>
-  );
-}
-
-function ShiftDocumentItem({ document }: { document: CourierShiftDocumentSummary }) {
-  const pending = toNumber(document.pending_orders_count);
-
-  return (
-    <li>
-      <Link
-        to={shiftDocumentUrl(document.document_id)}
-        className="flex items-center gap-3 px-4 py-3 transition hover:bg-mutedSurface"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-semibold text-ink">
-              {safeText(document.title, `Документ смены № ${document.document_id}`)}
-            </p>
-            {document.is_supplement ? (
-              <span className="label-text border border-line px-2 py-0.5 text-muted">
-                Дополнительный
-              </span>
-            ) : null}
-            {pending > 0 ? (
-              <span className="label-text border border-accent px-2 py-0.5 text-accent">
-                В пути: {pending}
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-1 text-xs text-muted">
-            Сформирован <DateTimeValue value={document.created_at} />
-          </p>
-          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            <span className="text-muted">
-              К выплате курьеру:{' '}
-              <span className="font-semibold text-ink">
-                <MoneyValue value={document.totals?.payout_total} />
-              </span>
-            </span>
-            <span className="text-muted">
-              Наличные к сдаче:{' '}
-              <span className="font-semibold text-ink">
-                <MoneyValue value={document.totals?.cash_amount} />
-              </span>
-            </span>
-          </div>
-        </div>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
-      </Link>
-    </li>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: JSX.Element | number }) {
-  return (
-    <div className="rounded-none border border-line bg-card p-4 shadow-none">
-      <p className="label-text text-muted">{label}</p>
-      <p className="mt-2 text-3xl font-black leading-none text-ink">{value}</p>
-    </div>
-  );
-}
-
-function PaymentTypeBlock({ type }: { type: PaymentTypeSummary }) {
-  return (
-    <div className="rounded-none bg-mutedSurface px-3 py-2 text-sm">
-      <p className="font-semibold text-ink">{safeText(type.name)}</p>
-      <div className="mt-2 space-y-1 text-muted">
-        <p>Заказы: {toNumber(type.orders)}</p>
-        <p>
-          Сумма:{' '}
-          <MoneyValue
-            value={getPaymentTotalWithServiceFee(type)}
-          />
-        </p>
-      </div>
-    </div>
-  );
+function formatDateOnly(value?: string | null) {
+  if (!value) return undefined;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(date);
 }
 
 function OrderRow({ order }: { order: CourierReportOrder }) {
@@ -267,15 +169,100 @@ function OrderRow({ order }: { order: CourierReportOrder }) {
   const canceled = [5, 50, 51, 52, 53, 54].includes(status);
 
   return (
-    <tr className={canceled ? 'bg-accent/10 align-top' : 'align-top'}>
-      <td className="px-4 py-3 font-semibold text-ink">#{safeText(order.order_id, '-')}</td>
-      <td className="px-4 py-3">
+    <tr className={canceled ? 'text-fg-2' : undefined}>
+      <td className="whitespace-nowrap font-semibold">{safeText(order.order_id, '')}</td>
+      <td>
         <StatusBadge status={status} label={order.current_status?.status_name} />
       </td>
-      <td className="min-w-72 px-4 py-3">{buildAddressText(order.delivery_address)}</td>
-      <td className="px-4 py-3">{safeText(order.payment_type?.name, 'Не указан')}</td>
-      <td className="px-4 py-3"><MoneyValue value={getOrderTotalWithServiceFee(order)} /></td>
-      <td className="px-4 py-3"><DateTimeValue value={order.order_created} /></td>
+      <td className="min-w-64">{buildAddressText(order.delivery_address)}</td>
+      <td className="whitespace-nowrap">{safeText(order.payment_type?.name, '')}</td>
+      <td className={canceled ? 'text-right line-through' : 'text-right'}>
+        <MoneyValue value={getOrderTotalWithServiceFee(order)} />
+      </td>
+      <td className="text-fg-2"><DateTimeValue value={order.order_created} /></td>
     </tr>
+  );
+}
+
+function ShiftDocumentsSection({ shiftId, courierId }: { shiftId: string; courierId: string }) {
+  const documentsQuery = useQuery({
+    queryKey: queryKeys.courierShiftDocuments(shiftId, courierId),
+    queryFn: () => getCourierShiftDocuments({ shiftId, courierId, limit: 50 }),
+  });
+  const documents = documentsQuery.data?.documents ?? [];
+
+  return (
+    <section className="mt-10 border-t border-line pt-3">
+      <h2 className="label-text">Документы смены</h2>
+      {documentsQuery.isLoading ? (
+        <p className="mt-2 text-small text-fg-2">Загрузка документов…</p>
+      ) : documentsQuery.isError ? (
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <p className="text-small text-accent-text">{documentsQuery.error.message}</p>
+          <Button variant="secondary" onClick={() => void documentsQuery.refetch()}>
+            Повторить
+          </Button>
+        </div>
+      ) : documents.length ? (
+        <ul className="mt-1">
+          {documents.map((item) => (
+            <ShiftDocumentRow key={item.document_id} document={item} />
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-small text-fg-2">
+          Документов пока нет: он формируется при закрытии смены.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function ShiftDocumentRow({ document }: { document: CourierShiftDocumentSummary }) {
+  const pending = toNumber(document.pending_orders_count);
+
+  return (
+    <li className="border-b border-line last:border-b-0">
+      <Link
+        to={shiftDocumentUrl(document.document_id)}
+        className="flex items-center gap-3 py-3 hover:text-fg"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">
+              {safeText(document.title, `Документ смены № ${document.document_id}`)}
+            </span>
+            {document.is_supplement ? (
+              <span className="rounded border border-line px-1.5 text-small text-fg-2">
+                Дополнительный
+              </span>
+            ) : null}
+            {pending > 0 ? (
+              <span className="num rounded border border-accent px-1.5 text-small text-accent-text">
+                В пути: {pending}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-small text-fg-2">
+            Сформирован <DateTimeValue value={document.created_at} />
+          </p>
+          <p className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-small text-fg-2">
+            <span>
+              К выплате курьеру:{' '}
+              <span className="font-semibold text-fg">
+                <MoneyValue value={document.totals?.payout_total} />
+              </span>
+            </span>
+            <span>
+              Наличные к сдаче:{' '}
+              <span className="font-semibold text-fg">
+                <MoneyValue value={document.totals?.cash_amount} />
+              </span>
+            </span>
+          </p>
+        </div>
+        <ChevronRight className="h-5 w-5 shrink-0 text-fg-2" aria-hidden="true" />
+      </Link>
+    </li>
   );
 }

@@ -17,8 +17,8 @@ function createIcon(kind: MapPointKind) {
   return L.divIcon({
     className: '',
     html: `<span class="map-pin map-pin-${kind}"></span>`,
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
   });
 }
 
@@ -52,7 +52,7 @@ export function CourierMap({ points }: { points: MapPoint[] }) {
   );
 
   return (
-    <div className="h-[420px] overflow-hidden rounded-none border border-line bg-card shadow-none">
+    <div className="relative z-0 h-[60vh] max-h-[520px] min-h-[320px] overflow-hidden rounded-lg border border-line bg-surface-2">
       <MapContainer
         center={center as [number, number]}
         zoom={points.length ? 13 : 11}

@@ -1,8 +1,9 @@
-import { Edit3 } from 'lucide-react';
+import { Package, Pencil } from 'lucide-react';
 import { BASE_URL } from '../api/client';
-import { formatMoney, safeText, toNumber } from '../lib/format';
+import { formatMoney, formatNumber, safeText } from '../lib/format';
 import type { OrderItem } from '../types/api';
 import { Button } from './Button';
+import { ScrollShadow } from './ScrollShadow';
 
 function resolveImage(src?: string | null) {
   if (!src) return null;
@@ -11,6 +12,48 @@ function resolveImage(src?: string | null) {
   return src;
 }
 
+function splitBarcodes(value?: string | null) {
+  return (value ?? '')
+    .split(',')
+    .map((code) => code.trim())
+    .filter(Boolean);
+}
+
+function itemKey(item: OrderItem) {
+  return String(item.relation_id ?? item.item_id ?? item.name);
+}
+
+function quantityText(item: OrderItem) {
+  return `${formatNumber(item.amount)} ${item.unit?.trim() || 'шт'}`;
+}
+
+function optionNames(item: OrderItem) {
+  return (item.options ?? [])
+    .map((option) => safeText(option.option_name || option.name, ''))
+    .filter(Boolean);
+}
+
+function Thumb({ item, size }: { item: OrderItem; size: 'sm' | 'md' }) {
+  const image = resolveImage(item.img);
+  const box = size === 'sm' ? 'h-11 w-11' : 'h-12 w-12';
+  return (
+    <div
+      className={`${box} flex shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-2 text-fg-2`}
+      aria-hidden="true"
+    >
+      {image ? (
+        <img src={image} alt="" className="h-full w-full object-cover" loading="lazy" />
+      ) : (
+        <Package className="h-5 w-5" strokeWidth={1.5} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Товары заказа: на телефоне — список строк, от 768 px — плоская таблица.
+ * Кнопка изменения количества показывается, только когда правка разрешена.
+ */
 export function OrderItemsTable({
   items,
   canEdit,
@@ -20,91 +63,122 @@ export function OrderItemsTable({
   canEdit: boolean;
   onEdit: (item: OrderItem) => void;
 }) {
+  if (!items.length) {
+    return <p className="py-4 text-small text-fg-2">Состав заказа не передан.</p>;
+  }
+
   return (
-    <div className="overflow-hidden rounded-none border border-line bg-card">
-      <div className="border-b border-line px-4 py-3">
-        <h2 className="section-title text-ink">Товары</h2>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-line text-sm">
-          <thead className="bg-mutedSurface text-left label-text text-muted">
+    <>
+      <ul className="-mx-4 md:hidden">
+        {items.map((item) => {
+          const barcodes = splitBarcodes(item.barcode);
+          const options = optionNames(item);
+          const name = safeText(item.name, 'Товар');
+          return (
+            <li
+              key={itemKey(item)}
+              className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 border-b border-line px-4 py-2.5"
+            >
+              <Thumb item={item} size="sm" />
+              <div className="min-w-0">
+                <p className="line-clamp-2 text-body font-medium leading-snug">{name}</p>
+                {options.length ? (
+                  <p className="mt-0.5 truncate text-small text-fg-2">{options.join(' · ')}</p>
+                ) : null}
+                <p className="num mt-0.5 truncate text-small text-fg-2">
+                  {quantityText(item)} × {formatMoney(item.price)}
+                  {barcodes.length
+                    ? ` · ШК ${barcodes[0]}${barcodes.length > 1 ? ` +${barcodes.length - 1}` : ''}`
+                    : ''}
+                </p>
+              </div>
+              {canEdit ? (
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  onClick={() => onEdit(item)}
+                  aria-label={`Изменить количество: ${name}`}
+                  icon={<Pencil className="h-[18px] w-[18px]" aria-hidden="true" />}
+                />
+              ) : (
+                <span />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <ScrollShadow className="hidden md:block" label="Товары заказа">
+        <table className="data-table min-w-[680px]">
+          <thead>
             <tr>
-              <th className="px-4 py-3">Товар</th>
-              <th className="px-4 py-3">Штрихкоды</th>
-              <th className="px-4 py-3">Количество</th>
-              <th className="px-4 py-3">Цена</th>
-              <th className="px-4 py-3">Итог</th>
-              <th className="px-4 py-3 text-right">Действия</th>
+              <th scope="col">Товар</th>
+              <th scope="col">Штрихкоды</th>
+              <th scope="col" className="!text-right">
+                Кол-во
+              </th>
+              <th scope="col" className="!text-right">
+                Цена
+              </th>
+              <th scope="col" className="!text-right">
+                Итог
+              </th>
+              {canEdit ? (
+                <th scope="col">
+                  <span className="sr-only">Действия</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
-          <tbody className="divide-y divide-line">
+          <tbody>
             {items.map((item) => {
-              const image = resolveImage(item.img);
-              const relationId = item.relation_id ?? item.item_id ?? item.name;
-
+              const options = optionNames(item);
+              const name = safeText(item.name, 'Товар');
               return (
-                <tr key={String(relationId)} className="align-top">
-                  <td className="min-w-72 px-4 py-3">
+                <tr key={itemKey(item)}>
+                  <td className="min-w-[260px]">
                     <div className="flex gap-3">
-                      <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-none bg-mutedSurface">
-                        {image ? (
-                          <img
-                            src={image}
-                            alt=""
-                            className="h-full w-full object-cover"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <span className="text-xs text-muted">Нет фото</span>
-                        )}
-                      </div>
+                      <Thumb item={item} size="md" />
                       <div className="min-w-0">
-                        <p className="font-semibold text-ink">{safeText(item.name, 'Товар')}</p>
+                        <p className="font-medium">{name}</p>
                         {item.description ? (
-                          <p className="mt-1 line-clamp-2 text-xs text-muted">
+                          <p className="mt-0.5 line-clamp-2 text-small text-fg-2">
                             {item.description}
                           </p>
                         ) : null}
-                        {item.options?.length ? (
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {item.options.map((option) => (
-                              <span
-                                key={`${option.option_id}-${option.name}`}
-                                className="rounded-none bg-mutedSurface px-2 py-1 text-xs text-muted"
-                              >
-                                {safeText(option.option_name || option.name)}
-                              </span>
-                            ))}
-                          </div>
+                        {options.length ? (
+                          <p className="mt-0.5 text-small text-fg-2">{options.join(' · ')}</p>
                         ) : null}
                       </div>
                     </div>
                   </td>
-                  <td className="max-w-56 px-4 py-3 text-muted">
-                    <span className="break-words">{safeText(item.barcode, '-')}</span>
+                  <td className="max-w-56 break-words text-small text-fg-2">
+                    {splitBarcodes(item.barcode).join(', ')}
                   </td>
-                  <td className="px-4 py-3 font-semibold text-ink">
-                    {toNumber(item.amount)} {item.unit || ''}
+                  <td className="whitespace-nowrap text-right font-semibold">{quantityText(item)}</td>
+                  <td className="whitespace-nowrap text-right text-fg-2">{formatMoney(item.price)}</td>
+                  <td className="whitespace-nowrap text-right font-semibold">
+                    {formatMoney(item.total_cost)}
                   </td>
-                  <td className="px-4 py-3">{formatMoney(item.price)}</td>
-                  <td className="px-4 py-3 font-semibold">{formatMoney(item.total_cost)}</td>
-                  <td className="px-4 py-3 text-right">
-                    <Button
-                      variant="secondary"
-                      className="min-h-9 px-3 py-1.5"
-                      disabled={!canEdit}
-                      onClick={() => onEdit(item)}
-                      icon={<Edit3 className="h-4 w-4" />}
-                    >
-                      Изменить
-                    </Button>
-                  </td>
+                  {canEdit ? (
+                    <td className="w-px whitespace-nowrap text-right">
+                      <Button
+                        variant="secondary"
+                        className="min-h-touch px-3"
+                        onClick={() => onEdit(item)}
+                        aria-label={`Изменить количество: ${name}`}
+                        icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
+                      >
+                        Изменить
+                      </Button>
+                    </td>
+                  ) : null}
                 </tr>
               );
             })}
           </tbody>
         </table>
-      </div>
-    </div>
+      </ScrollShadow>
+    </>
   );
 }

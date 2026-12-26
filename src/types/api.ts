@@ -7,6 +7,7 @@ export type ApiEnvelope<T> = {
   error?: {
     message?: string;
     statusCode?: number;
+    details?: unknown;
   };
   statusCode?: number;
 };
@@ -343,4 +344,30 @@ export type CourierShiftDocument = Omit<
 export type CourierShiftDocumentsData = {
   documents?: CourierShiftDocumentSummary[];
   pagination?: Pagination;
+};
+
+export type PackerBusiness = {
+  id: number;
+  name?: string | null;
+  address?: string | null;
+  city_id?: number | null;
+  description?: string | null;
+  enabled?: number | null;
+};
+
+export type PackerBusinessesData = {
+  businesses?: PackerBusiness[];
+  pagination?: {
+    current_page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+  };
+};
+
+export type HandoffCodeData = {
+  order_id: number;
+  code: string;
+  expires_at: string;
+  ttl_seconds: number;
 };

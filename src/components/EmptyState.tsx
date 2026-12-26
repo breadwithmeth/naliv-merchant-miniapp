@@ -10,14 +10,14 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-56 items-center justify-center px-4">
-      <div className="w-full max-w-md rounded-none border border-line bg-card p-6 text-center shadow-none">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-none bg-mutedSurface text-muted">
+    <div className="flex flex-col items-center gap-2.5 px-6 py-16 text-center md:py-20">
+      {icon ? (
+        <span className="text-fg-2 [&>svg]:h-10 [&>svg]:w-10 [&>svg]:stroke-[1.2]" aria-hidden="true">
           {icon}
-        </div>
-        <h2 className="section-title mt-3 text-ink">{title}</h2>
-        {message ? <p className="mt-2 text-sm text-muted">{message}</p> : null}
-      </div>
+        </span>
+      ) : null}
+      <h2 className="font-display text-[28px] font-medium leading-tight">{title}</h2>
+      {message ? <p className="max-w-sm text-body text-fg-2">{message}</p> : null}
     </div>
   );
 }

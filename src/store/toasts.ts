@@ -1,12 +1,16 @@
 import { create } from 'zustand';
 
-export type ToastType = 'success' | 'error' | 'info';
+/** `order` — сигнал о новом заказе (акцентный, со ссылкой «Открыть»). */
+export type ToastType = 'success' | 'error' | 'info' | 'order';
 
 export type Toast = {
   id: string;
   type: ToastType;
   title: string;
   message?: string;
+  /** Для `order`: заказ, который откроет «Открыть». */
+  orderId?: string;
+  durationMs?: number;
 };
 
 type ToastState = {
@@ -14,6 +18,8 @@ type ToastState = {
   showToast: (toast: Omit<Toast, 'id'>) => void;
   dismissToast: (id: string) => void;
 };
+
+const DEFAULT_DURATION_MS = 4200;
 
 export const useToastStore = create<ToastState>((set) => ({
   toasts: [],
@@ -24,7 +30,7 @@ export const useToastStore = create<ToastState>((set) => ({
       set((state) => ({
         toasts: state.toasts.filter((item) => item.id !== id),
       }));
-    }, 4200);
+    }, toast.durationMs ?? DEFAULT_DURATION_MS);
   },
   dismissToast: (id) =>
     set((state) => ({

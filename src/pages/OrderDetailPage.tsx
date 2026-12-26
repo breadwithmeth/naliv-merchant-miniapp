@@ -1,18 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Barcode,
-  Building2,
-  CalendarClock,
-  CreditCard,
-  MapPin,
-  Navigation,
-  RefreshCw,
-  Search,
-  Truck,
-  User,
-} from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { ChevronLeft, ScanBarcode } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ApiError } from '../api/client';
 import {
   cancelOrder,
   getOrderDetails,
@@ -23,29 +13,56 @@ import { BarcodeScannerDialog } from '../components/BarcodeScannerDialog';
 import { Button } from '../components/Button';
 import { CancelOrderDialog } from '../components/CancelOrderDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ConnectionBanner } from '../components/ConnectionBanner';
 import { DateTimeValue } from '../components/DateTimeValue';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { HandoffCodeDialog } from '../components/HandoffCodeDialog';
+import { Kpi } from '../components/Kpi';
 import { LoadingState } from '../components/LoadingState';
 import { MoneyValue } from '../components/MoneyValue';
 import { OrderItemsTable } from '../components/OrderItemsTable';
+import { OverflowMenu } from '../components/OverflowMenu';
 import { QuantityEditDialog } from '../components/QuantityEditDialog';
+import { Section } from '../components/Section';
 import { StatusBadge } from '../components/StatusBadge';
 import {
   buildAddressText,
+  elapsedSince,
   formatDateTime,
+  formatDuration,
+  formatMoney,
+  formatTime,
+  meaningfulText,
   safeText,
   toInt,
   toNumber,
 } from '../lib/format';
 import { getOrderServiceFee, getOrderTotalWithServiceFee } from '../lib/orderTotals';
 import { queryKeys } from '../lib/query';
-import { canCancelOrder, getNextAction, isPaymentBlockedStatus } from '../lib/statuses';
+import {
+  canCancelOrder,
+  canIssueHandoffCode,
+  getNextAction,
+  isPaymentBlockedStatus,
+} from '../lib/statuses';
+import { useRealtimeConnected } from '../store/realtime';
 import { useToastStore } from '../store/toasts';
 import type { OrderItem } from '../types/api';
 
+/** «Готов к выдаче» доступен через минуту после начала сборки. */
+const READY_AFTER_COLLECTING_MS = 60_000;
+
+function formatCountdown(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
 export function OrderDetailPage() {
   const { orderId } = useParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const showToast = useToastStore((state) => state.showToast);
   const [manualBarcode, setManualBarcode] = useState('');
@@ -53,13 +70,19 @@ export function OrderDetailPage() {
   const [quantityItem, setQuantityItem] = useState<OrderItem | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
+  /** До какого момента сервер просил подождать со сменой статуса (409 + retry_after). */
+  const [retryUntil, setRetryUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const autoSeenRef = useRef<string | null>(null);
+  const realtimeConnected = useRealtimeConnected();
 
   const detailsQuery = useQuery({
     queryKey: queryKeys.order(orderId ?? ''),
     queryFn: () => getOrderDetails(orderId!),
     enabled: Boolean(orderId),
-    refetchInterval: 5_000,
+    // Изменения статуса приходят по SSE; опрос — страховка.
+    refetchInterval: realtimeConnected ? 30_000 : 5_000,
   });
 
   const order = detailsQuery.data?.order;
@@ -70,26 +93,58 @@ export function OrderDetailPage() {
   const nextAction = getNextAction(status);
   const processingBlocked = status !== 0 && isPaymentBlockedStatus(status);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Новый статус — прежнее «подождите» больше не относится к делу.
+  useEffect(() => {
+    setRetryUntil(null);
+  }, [status]);
+
   const invalidateOrder = () => {
     if (orderId) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.order(orderId) });
-      void queryClient.invalidateQueries({ queryKey: ['orders'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.ordersAll() });
     }
   };
 
+  /**
+   * Ошибки сервера показываем как есть: 409 приходит с русским сообщением
+   * (статус назад, неоплаченный заказ, «Готов» раньше минимального времени).
+   * Для смены статуса «слишком рано» (retry_after_seconds) показываем
+   * обратный отсчёт в подсказке под кнопкой вместо всплывающей ошибки.
+   */
+  const showMutationError = (title: string, error: Error, countdownInHint = false) => {
+    if (error instanceof ApiError && error.status === 409) {
+      if (countdownInHint && error.retryAfterSeconds) {
+        setRetryUntil(Date.now() + error.retryAfterSeconds * 1000);
+      } else {
+        showToast({
+          type: error.retryAfterSeconds ? 'info' : 'error',
+          title: error.retryAfterSeconds ? 'Слишком рано' : title,
+          message: error.message,
+        });
+      }
+      // Сервер отказал — значит, у нас мог быть устаревший статус.
+      invalidateOrder();
+      return;
+    }
+
+    showToast({ type: 'error', title, message: error.message });
+  };
+
   const statusMutation = useMutation({
-    mutationFn: (transitionPath: string) => updateOrderStatus(orderId!, transitionPath),
+    mutationFn: (nextStatus: number) => updateOrderStatus(orderId!, nextStatus),
     onSuccess: () => {
       showToast({ type: 'success', title: 'Статус заказа обновлен' });
       invalidateOrder();
       setConfirmOpen(false);
     },
     onError: (error) => {
-      showToast({
-        type: 'error',
-        title: 'Не удалось обновить статус',
-        message: error.message,
-      });
+      setConfirmOpen(false);
+      showMutationError('Не удалось обновить статус', error, true);
     },
   });
 
@@ -106,11 +161,7 @@ export function OrderDetailPage() {
       invalidateOrder();
     },
     onError: (error) => {
-      showToast({
-        type: 'error',
-        title: 'Не удалось изменить количество',
-        message: error.message,
-      });
+      showMutationError('Не удалось изменить количество', error);
     },
   });
 
@@ -122,11 +173,7 @@ export function OrderDetailPage() {
       invalidateOrder();
     },
     onError: (error) => {
-      showToast({
-        type: 'error',
-        title: 'Не удалось отменить заказ',
-        message: error.message,
-      });
+      showMutationError('Не удалось отменить заказ', error);
     },
   });
 
@@ -134,7 +181,7 @@ export function OrderDetailPage() {
     if (!orderId || status !== 1 || autoSeenRef.current === orderId) return;
 
     autoSeenRef.current = orderId;
-    void updateOrderStatus(orderId, 'seen')
+    void updateOrderStatus(orderId, 11)
       .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.order(orderId) }))
       .catch(() => undefined);
   }, [orderId, queryClient, status]);
@@ -183,6 +230,15 @@ export function OrderDetailPage() {
     [items, openQuantityEditor, showToast],
   );
 
+  /** Момент, раньше которого «Готов к выдаче» ставить нельзя (по времени начала сборки). */
+  const readyAllowedAt = useMemo(() => {
+    if (status !== 12 || nextAction?.nextStatus !== 2) return null;
+    const timestamp = order?.current_status?.timestamp;
+    if (!timestamp) return null;
+    const statusTime = new Date(timestamp).getTime();
+    return Number.isNaN(statusTime) ? null : statusTime + READY_AFTER_COLLECTING_MS;
+  }, [nextAction?.nextStatus, order?.current_status?.timestamp, status]);
+
   const handleStatusConfirm = () => {
     if (!nextAction) return;
 
@@ -196,234 +252,348 @@ export function OrderDetailPage() {
       return;
     }
 
-    if (status === 12 && nextAction.nextStatus === 2) {
-      const statusTime = order?.current_status?.timestamp
-        ? new Date(order.current_status.timestamp)
-        : null;
-      const allowedAt = statusTime
-        ? new Date(statusTime.getTime() + 60_000)
-        : null;
-
-      if (allowedAt && Date.now() < allowedAt.getTime()) {
-        showToast({
-          type: 'info',
-          title: 'Слишком рано',
-          message: `Статус “Готов к выдаче” доступен после ${formatDateTime(allowedAt)}.`,
-        });
-        setConfirmOpen(false);
-        return;
-      }
+    if (readyAllowedAt && Date.now() < readyAllowedAt) {
+      // Подсказка под кнопкой покажет обратный отсчёт.
+      setRetryUntil(readyAllowedAt);
+      setConfirmOpen(false);
+      return;
     }
 
-    statusMutation.mutate(nextAction.transitionPath);
+    statusMutation.mutate(nextAction.nextStatus);
   };
 
-  if (detailsQuery.isLoading) return <LoadingState label="Загрузка заказа" />;
+  const submitBarcode = () => {
+    findItemByBarcode(manualBarcode);
+    setManualBarcode('');
+  };
 
-  if (detailsQuery.isError) {
+  const goBack = () => {
+    if (window.history.length > 1) navigate(-1);
+    else navigate('/', { replace: true });
+  };
+
+  const canCancel = canCancelOrder(status);
+  const showHandoff = canIssueHandoffCode(status) || handoffOpen;
+  const secondaryActions = [
+    {
+      label: 'Обновить данные',
+      onSelect: () => void detailsQuery.refetch(),
+    },
+    {
+      label: 'Курьер на карте',
+      onSelect: () => navigate(`/orders/${orderId}/locations`),
+    },
+    {
+      label: 'Отменить заказ…',
+      onSelect: () => setCancelOpen(true),
+      tone: 'bad' as const,
+      hidden: !canCancel,
+    },
+  ];
+
+  const header = (
+    <>
+      {/* Телефон: своя шапка вместо общей */}
+      <header className="sticky top-0 z-30 -mx-4 flex items-center justify-between border-b border-line bg-bg px-2 pb-2 pt-[calc(8px+var(--app-top-inset))] md:hidden">
+        <button
+          type="button"
+          onClick={goBack}
+          aria-label="Назад к заказам"
+          className="flex h-touch w-touch items-center justify-center rounded-lg"
+        >
+          <ChevronLeft className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
+        </button>
+        <span className="text-body font-medium">Заказ</span>
+        <OverflowMenu
+          label="Ещё: обновить, курьер на карте, отменить заказ"
+          items={order ? secondaryActions : secondaryActions.slice(0, 1)}
+        />
+      </header>
+      <ConnectionBanner className="-mx-4 md:hidden" />
+
+      {/* От 768: ссылка назад и второстепенные действия в строку */}
+      <div className="mb-6 hidden items-center justify-between gap-4 md:flex">
+        <Link
+          to="/"
+          className="inline-flex h-touch items-center gap-1 text-body font-medium text-fg-2 hover:text-fg"
+        >
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+          Заказы
+        </Link>
+        {order ? (
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={() => void detailsQuery.refetch()}>
+              Обновить
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => navigate(`/orders/${orderId}/locations`)}
+            >
+              Курьер на карте
+            </Button>
+            {canCancel ? (
+              <Button variant="danger" onClick={() => setCancelOpen(true)}>
+                Отменить заказ…
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+
+  if (detailsQuery.isLoading) {
     return (
-      <ErrorState
-        message={detailsQuery.error.message}
-        onRetry={() => void detailsQuery.refetch()}
-      />
+      <>
+        {header}
+        <LoadingState label="Загрузка заказа" />
+      </>
+    );
+  }
+
+  if (detailsQuery.isError && !order) {
+    return (
+      <>
+        {header}
+        <ErrorState
+          message={detailsQuery.error.message}
+          onRetry={() => void detailsQuery.refetch()}
+        />
+      </>
     );
   }
 
   if (!order) {
-    return <EmptyState title="Заказ не найден" message="Backend вернул пустые данные." />;
+    return (
+      <>
+        {header}
+        <EmptyState title="Заказ не найден" message="Сервер вернул пустые данные." />
+      </>
+    );
   }
 
-  const canCancel = canCancelOrder(status);
   const costSummary = order.cost_summary;
   const serviceFee = getOrderServiceFee(order);
   const totalWithServiceFee = getOrderTotalWithServiceFee(order);
+  const createdAt = order.created_at ?? order.log_timestamp;
+  const meta = [formatTime(createdAt), meaningfulText(order.user?.name), meaningfulText(order.payment_type?.name)]
+    .filter(Boolean)
+    .join(' · ');
+  const inStatusMs = elapsedSince(order.current_status?.timestamp, now);
+  const addressComment = order.delivery_address?.details?.comment?.trim();
+  const orderComment = order.extra?.trim();
+
+  // Нижняя панель: одно главное действие и подсказка.
+  const waitUntil = Math.max(retryUntil ?? 0, readyAllowedAt ?? 0);
+  const waiting = waitUntil > now;
+  const primary = nextAction
+    ? {
+        label: nextAction.label,
+        onClick: () => setConfirmOpen(true),
+        disabled: statusMutation.isPending || waiting,
+      }
+    : showHandoff
+      ? { label: 'Код для курьера', onClick: () => setHandoffOpen(true), disabled: false }
+      : null;
+
+  let hint: ReactNode = null;
+  if (primary) {
+    if (processingBlocked) {
+      hint = <span className="text-bad">Заказ заблокирован: проверьте оплату или статус.</span>;
+    } else if (waiting) {
+      hint = (
+        <span className="num">
+          {retryUntil && retryUntil >= (readyAllowedAt ?? 0)
+            ? 'Слишком рано'
+            : '«Готов к выдаче»'}{' '}
+          — можно через {formatCountdown(waitUntil - now)}
+        </span>
+      );
+    } else if (status === 1 || status === 11) {
+      hint = '«Готов к выдаче» — через 1 мин после начала сборки';
+    } else if (!nextAction && showHandoff) {
+      hint = 'Курьер вводит код у себя в приложении';
+    }
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="page-title text-ink">
-              Заказ #{toInt(order.order_id)}
-            </h1>
-            <StatusBadge status={status} label={order.current_status?.status_name} />
-          </div>
-          <p className="mt-1 text-sm text-muted">
-            Создан: <DateTimeValue value={order.created_at ?? order.log_timestamp} />
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => void detailsQuery.refetch()}
-            icon={<RefreshCw className="h-4 w-4" />}
-          >
-            Обновить
-          </Button>
-          <Link to={`/orders/${orderId}/locations`}>
-            <Button variant="secondary" icon={<Navigation className="h-4 w-4" />}>
-              Курьер на карте
-            </Button>
-          </Link>
-          {nextAction ? (
-            <Button onClick={() => setConfirmOpen(true)} disabled={statusMutation.isPending}>
-              {nextAction.label}
-            </Button>
-          ) : null}
-          {canCancel ? (
-            <Button variant="danger" onClick={() => setCancelOpen(true)}>
-              Отменить
-            </Button>
-          ) : null}
+    <div className={primary ? 'pb-[calc(128px+var(--app-bottom-inset))]' : 'pb-8'}>
+      {header}
+
+      <div className="pt-4 md:pt-0">
+        <h1 className="num font-display text-order font-medium md:text-[56px] md:leading-none">
+          № {toInt(order.order_id)}
+        </h1>
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <StatusBadge status={status} label={order.current_status?.status_name} />
+          {meta ? <span className="num text-small text-fg-2">{meta}</span> : null}
         </div>
       </div>
 
       {processingBlocked ? (
-        <div className="rounded-none border border-accent bg-accent/10 px-4 py-3 text-sm text-accent">
-          Заказ недоступен для обработки из-за текущего платежного или ошибочного
-          статуса.
-        </div>
+        <p role="status" className="mt-4 rounded-md bg-bad-bg px-3 py-2.5 text-sm text-bad">
+          Заказ недоступен для обработки из-за текущего платежного или ошибочного статуса.
+        </p>
       ) : null}
 
-      <section className="grid gap-4 lg:grid-cols-3">
-        <InfoPanel
-          title="Клиент и доставка"
-          rows={[
-            { icon: User, label: 'Клиент', value: safeText(order.user?.name) },
-            {
-              icon: Truck,
-              label: 'Курьер',
-              value: order.courier
-                ? safeText(order.courier.name || order.courier.login)
-                : 'Не назначен',
-            },
-            {
-              icon: MapPin,
-              label: 'Адрес',
-              value: buildAddressText(order.delivery_address),
-            },
-            {
-              icon: CalendarClock,
-              label: 'Дата доставки',
-              value: formatDateTime(order.delivery_date),
-            },
-          ]}
+      <div className="mt-4 grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] gap-3 md:mt-8 md:max-w-3xl md:grid-cols-3 md:gap-6">
+        <Kpi size="sm" label="К оплате" value={<MoneyValue value={totalWithServiceFee} />} />
+        <Kpi size="sm" label="Позиций" value={items.length} />
+        <Kpi
+          size="sm"
+          label="В статусе"
+          value={
+            inStatusMs === null
+              ? '—'
+              : inStatusMs < 60_000
+                ? '0 мин'
+                : formatDuration(inStatusMs).replace(/ \d+ мин$/, '')
+          }
         />
-        <InfoPanel
-          title="Оплата и сумма"
-          rows={[
-            {
-              icon: CreditCard,
-              label: 'Тип оплаты',
-              value: safeText(order.payment_type?.name, 'Не указан'),
-            },
-            {
-              icon: Building2,
-              label: 'Магазин',
-              value: safeText(business?.name, 'Не указан'),
-            },
-            {
-              icon: MapPin,
-              label: 'Адрес магазина',
-              value: safeText(business?.address, 'Не указан'),
-            },
-          ]}
-        />
-        <div className="rounded-none border border-line bg-card p-4 shadow-none">
-          <h2 className="section-title text-ink">Финансовая сводка</h2>
-          <dl className="mt-3 space-y-2 text-sm">
-            <MoneyRow label="Товары" value={costSummary?.items_total ?? order.cost} />
-            <MoneyRow label="Доставка" value={costSummary?.delivery_price ?? order.delivery_price} />
-            <MoneyRow
-              label="Сервисный сбор"
-              value={serviceFee}
-            />
-            <MoneyRow label="Бонусы" value={costSummary?.bonus_used ?? order.bonus} />
-            <div className="border-t border-line pt-2">
-              <MoneyRow
-                label="Итого"
-                value={totalWithServiceFee}
-                strong
-              />
-            </div>
-          </dl>
+      </div>
+
+      <form
+        className="mt-4 md:mt-8 md:max-w-xl"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submitBarcode();
+        }}
+      >
+        <label htmlFor="scan" className="label-text mb-1.5 block">
+          Сканировать товар
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="scan"
+            value={manualBarcode}
+            onChange={(event) => setManualBarcode(event.target.value)}
+            className="field min-w-0 flex-1"
+            placeholder="Штрихкод или название"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            aria-label="Сканировать камерой"
+            className="flex h-field w-field shrink-0 items-center justify-center rounded-lg bg-fg text-bg focus-visible:outline-fg"
+          >
+            <ScanBarcode className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
+          </button>
         </div>
-      </section>
+      </form>
 
-      {order.delivery_address?.details?.comment || order.extra ? (
-        <section className="rounded-none border border-line bg-card p-4 shadow-none">
-          <h2 className="section-title text-ink">Комментарии</h2>
-          <div className="mt-3 space-y-2 text-sm text-foreground">
-            {order.extra ? <p>К заказу: {order.extra}</p> : null}
-            {order.delivery_address?.details?.comment ? (
-              <p>К адресу: {order.delivery_address.details.comment}</p>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-
-      <section className="rounded-none border border-line bg-card p-4 shadow-none">
-        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-          <div>
-            <h2 className="section-title text-ink">Поиск по штрихкоду</h2>
-            <p className="mt-1 text-sm text-muted">
-              Поддерживается CSV-строка штрихкодов и точное совпадение названия товара.
+      {orderComment || addressComment ? (
+        <div className="mt-4 space-y-2">
+          {orderComment ? (
+            <p className="rounded-md bg-warn-bg px-3 py-2.5 text-sm text-warn">
+              <span className="font-semibold">К заказу:</span> {orderComment}
             </p>
-          </div>
-          <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto">
-            <input
-              value={manualBarcode}
-              onChange={(event) => setManualBarcode(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  findItemByBarcode(manualBarcode);
-                  setManualBarcode('');
-                }
-              }}
-              className="field min-h-10 px-3 py-2 text-sm"
-              placeholder="Введите штрихкод"
-            />
-            <Button
-              variant="secondary"
-              onClick={() => {
-                findItemByBarcode(manualBarcode);
-                setManualBarcode('');
-              }}
-              icon={<Search className="h-4 w-4" />}
-            >
-              Найти
-            </Button>
-            <Button
-              onClick={() => setScannerOpen(true)}
-              icon={<Barcode className="h-4 w-4" />}
-            >
-              Сканер
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      <OrderItemsTable items={items} canEdit={canEditAmount} onEdit={openQuantityEditor} />
-
-      <section className="rounded-none border border-line bg-card p-4 shadow-none">
-        <h2 className="section-title text-ink">История статусов</h2>
-        <div className="mt-4 space-y-3">
-          {(order.status_history ?? []).map((entry, index) => (
-            <div
-              key={`${entry.status_id ?? entry.status}-${entry.timestamp}-${index}`}
-              className="flex flex-col gap-1 rounded-none bg-mutedSurface px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <StatusBadge status={toInt(entry.status, -1)} label={entry.status_name} />
-              <span className="text-sm text-muted">
-                <DateTimeValue value={entry.timestamp} />
-              </span>
-            </div>
-          ))}
-          {!order.status_history?.length ? (
-            <p className="text-sm text-muted">История статусов не передана backend.</p>
+          ) : null}
+          {addressComment ? (
+            <p className="rounded-md bg-warn-bg px-3 py-2.5 text-sm text-warn">
+              <span className="font-semibold">К адресу:</span> {addressComment}
+            </p>
           ) : null}
         </div>
-      </section>
+      ) : null}
+
+      <Section
+        className="mt-6"
+        title="Товары"
+        aside={canEditAmount ? <span className="label-text">Можно уменьшить</span> : null}
+      >
+        <OrderItemsTable items={items} canEdit={canEditAmount} onEdit={openQuantityEditor} />
+      </Section>
+
+      <div className="mt-8 grid gap-8 md:grid-cols-3 md:gap-8">
+        <Section title="Клиент и доставка">
+          <dl className="space-y-3">
+            <InfoRow label="Клиент" value={meaningfulText(order.user?.name) || null} />
+            <InfoRow
+              label="Курьер"
+              value={
+                order.courier
+                  ? safeText(order.courier.name || order.courier.login)
+                  : 'Не назначен'
+              }
+            />
+            <InfoRow label="Адрес" value={buildAddressText(order.delivery_address)} />
+            {order.delivery_date ? (
+              <InfoRow label="Дата доставки" value={formatDateTime(order.delivery_date)} />
+            ) : null}
+          </dl>
+        </Section>
+
+        <Section title="Оплата и магазин">
+          <dl className="space-y-3">
+            <InfoRow label="Тип оплаты" value={safeText(order.payment_type?.name, 'Не указан')} />
+            <InfoRow label="Магазин" value={business?.name} />
+            <InfoRow label="Адрес магазина" value={business?.address} />
+            <InfoRow label="Создан" value={createdAt ? formatDateTime(createdAt) : null} />
+          </dl>
+        </Section>
+
+        <Section title="Финансы">
+          <dl className="space-y-2 text-body">
+            <MoneyRow label="Товары" value={costSummary?.items_total ?? order.cost} />
+            <MoneyRow
+              label="Доставка"
+              value={costSummary?.delivery_price ?? order.delivery_price}
+            />
+            <MoneyRow label="Сервисный сбор" value={serviceFee} />
+            <MoneyRow label="Бонусы" value={costSummary?.bonus_used ?? order.bonus} />
+            <div className="flex items-baseline justify-between gap-3 border-t border-line pt-2">
+              <dt className="font-semibold">Итого</dt>
+              <dd className="num font-display text-money font-medium">
+                <MoneyValue value={toNumber(totalWithServiceFee)} />
+              </dd>
+            </div>
+          </dl>
+        </Section>
+      </div>
+
+      <Section className="mt-8" title="История статусов">
+        {order.status_history?.length ? (
+          <ol>
+            {order.status_history.map((entry, index) => (
+              <li
+                key={`${entry.status_id ?? entry.status}-${entry.timestamp}-${index}`}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2.5 last:border-b-0"
+              >
+                <StatusBadge status={toInt(entry.status, -1)} label={entry.status_name} />
+                <span className="text-small text-fg-2">
+                  <DateTimeValue value={entry.timestamp} />
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="text-small text-fg-2">История статусов не передана.</p>
+        )}
+      </Section>
+
+      {primary ? (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface-1 pb-[var(--app-bottom-inset)] pl-[var(--app-left-inset)] pr-[var(--app-right-inset)]">
+          <div className="mx-auto flex max-w-content flex-col gap-2 px-4 pb-4 pt-3 md:flex-row-reverse md:items-center md:justify-between md:px-8 md:py-3">
+            <Button
+              size="lg"
+              className="w-full md:w-auto md:min-w-[280px]"
+              onClick={primary.onClick}
+              disabled={primary.disabled}
+            >
+              {primary.label}
+            </Button>
+            {hint ? (
+              <p className="text-center text-xs text-fg-2 md:text-left md:text-small">
+                {hint}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={confirmOpen}
@@ -434,6 +604,24 @@ export function OrderDetailPage() {
         onClose={() => setConfirmOpen(false)}
         onConfirm={handleStatusConfirm}
       />
+
+      {orderId ? (
+        <HandoffCodeDialog
+          key={orderId}
+          open={handoffOpen}
+          orderId={orderId}
+          orderStatus={status}
+          statusLabel={order.current_status?.status_name}
+          summary={[
+            totalWithServiceFee ? formatMoney(totalWithServiceFee) : '',
+            items.length ? `позиций: ${items.length}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          courier={order.courier ?? null}
+          onClose={() => setHandoffOpen(false)}
+        />
+      ) : null}
 
       <CancelOrderDialog
         open={cancelOpen}
@@ -461,49 +649,22 @@ export function OrderDetailPage() {
   );
 }
 
-type InfoRow = {
-  icon: typeof User;
-  label: string;
-  value: string;
-};
-
-function InfoPanel({ title, rows }: { title: string; rows: InfoRow[] }) {
+function InfoRow({ label, value }: { label: string; value?: string | null }) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return null;
   return (
-    <div className="rounded-none border border-line bg-card p-4 shadow-none">
-      <h2 className="section-title text-ink">{title}</h2>
-      <div className="mt-3 space-y-3">
-        {rows.map((row) => {
-          const Icon = row.icon;
-          return (
-            <div key={row.label} className="flex gap-3 text-sm">
-              <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-              <div className="min-w-0">
-                <p className="label-text text-muted">
-                  {row.label}
-                </p>
-                <p className="mt-0.5 break-words text-ink">{row.value}</p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+    <div>
+      <dt className="text-small text-fg-2">{label}</dt>
+      <dd className="mt-0.5 break-words text-body">{text}</dd>
     </div>
   );
 }
 
-function MoneyRow({
-  label,
-  value,
-  strong,
-}: {
-  label: string;
-  value: unknown;
-  strong?: boolean;
-}) {
+function MoneyRow({ label, value }: { label: string; value: unknown }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <dt className={strong ? 'font-semibold text-ink' : 'text-muted'}>{label}</dt>
-      <dd className={strong ? 'font-bold text-ink' : 'text-ink'}>
+      <dt className="text-fg-2">{label}</dt>
+      <dd>
         <MoneyValue value={toNumber(value)} />
       </dd>
     </div>

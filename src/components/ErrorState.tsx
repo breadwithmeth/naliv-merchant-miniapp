@@ -11,17 +11,15 @@ export function ErrorState({
   onRetry?: () => void;
 }) {
   return (
-    <div className="flex min-h-56 items-center justify-center px-4">
-      <div className="w-full max-w-md rounded-none border border-accent bg-card p-6 text-center shadow-none">
-        <AlertTriangle className="mx-auto h-10 w-10 text-accent" />
-        <h2 className="section-title mt-3 text-ink">{title}</h2>
-        {message ? <p className="mt-2 text-sm text-muted">{message}</p> : null}
-        {onRetry ? (
-          <Button className="mt-4" onClick={onRetry}>
-            Повторить
-          </Button>
-        ) : null}
-      </div>
+    <div role="alert" className="flex flex-col items-center gap-2.5 px-6 py-16 text-center md:py-20">
+      <AlertTriangle className="h-10 w-10 stroke-[1.2] text-bad" aria-hidden="true" />
+      <h2 className="font-display text-[28px] font-medium leading-tight">{title}</h2>
+      {message ? <p className="max-w-sm text-body text-fg-2">{message}</p> : null}
+      {onRetry ? (
+        <Button variant="secondary" className="mt-3" onClick={onRetry}>
+          Повторить
+        </Button>
+      ) : null}
     </div>
   );
 }

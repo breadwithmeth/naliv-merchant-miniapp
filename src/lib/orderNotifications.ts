@@ -1,10 +1,54 @@
+import { useToastStore } from '../store/toasts';
 import { triggerTelegramImpact } from '../telegram/webApp';
 
 let audioContext: AudioContext | null = null;
 
+/** Заказы, о которых уже сообщили (SSE и опрос списка не должны дублировать сигнал). */
+const announcedOrderIds = new Set<string>();
+const MAX_ANNOUNCED = 500;
+
 export function notifyNewOrder() {
   triggerTelegramImpact();
   playNewOrderTone();
+}
+
+/**
+ * Звук/вибрация/тост «Новый заказ» — не более одного раза на заказ.
+ * Вызывается и из SSE (`order_status` со статусом 0), и при появлении
+ * новых ID в списке заказов.
+ */
+export function announceNewOrders(orderIds: Array<string | number>) {
+  const fresh = orderIds
+    .map((id) => String(id))
+    .filter((id) => id.length > 0 && !announcedOrderIds.has(id));
+
+  if (!fresh.length) return;
+
+  fresh.forEach((id) => announcedOrderIds.add(id));
+  if (announcedOrderIds.size > MAX_ANNOUNCED) {
+    const overflow = announcedOrderIds.size - MAX_ANNOUNCED;
+    Array.from(announcedOrderIds)
+      .slice(0, overflow)
+      .forEach((id) => announcedOrderIds.delete(id));
+  }
+
+  notifyNewOrder();
+  useToastStore.getState().showToast({
+    type: 'order',
+    title: fresh.length > 1 ? `Новые заказы: ${fresh.length}` : `Новый заказ № ${fresh[0]}`,
+    message:
+      fresh.length > 1 ? `№ ${fresh.join(', № ')}` : 'Ожидает принятия',
+    orderId: fresh.length === 1 ? fresh[0] : undefined,
+    durationMs: 10_000,
+  });
+}
+
+/** Отметить заказы как известные без сигнала (первая загрузка списка). */
+export function markOrdersKnown(orderIds: Array<string | number>) {
+  orderIds.forEach((id) => {
+    const key = String(id);
+    if (key) announcedOrderIds.add(key);
+  });
 }
 
 function playNewOrderTone() {

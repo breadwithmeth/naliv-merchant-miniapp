@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { MapPin, RefreshCw, Truck } from 'lucide-react';
+import { clsx } from 'clsx';
+import { ChevronLeft, MapPin, RefreshCw, Truck } from 'lucide-react';
 import { useMemo } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { getCourierLocations } from '../api/couriers';
 import { getOrderDetails } from '../api/orders';
@@ -84,23 +85,34 @@ export function CourierLocationsPage() {
     locationsQuery.error instanceof ApiError && locationsQuery.error.status === 409;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="page-title text-ink">
-            {orderId ? `Локации по заказу #${orderId}` : 'Локации курьеров'}
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Карта обновляется каждые 15 секунд и подгоняется под все доступные точки.
-          </p>
+    <div>
+      {orderId ? (
+        <Link
+          to={`/orders/${orderId}`}
+          className="-ml-1 mb-2 inline-flex h-touch items-center gap-1 text-body font-medium text-fg-2 hover:text-fg"
+        >
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+          Заказ № {orderId}
+        </Link>
+      ) : null}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="page-title">{orderId ? 'Курьер на карте' : 'Курьеры на карте'}</h1>
+          <p className="mt-2 text-body text-fg-2">Обновляется каждые 15 секунд.</p>
         </div>
         <Button
-          variant="secondary"
+          variant="ghost"
+          size="icon"
           onClick={() => void locationsQuery.refetch()}
-          icon={<RefreshCw className="h-4 w-4" />}
-        >
-          Обновить
-        </Button>
+          disabled={locationsQuery.isFetching}
+          aria-label="Обновить карту"
+          icon={
+            <RefreshCw
+              className={locationsQuery.isFetching ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
+              aria-hidden="true"
+            />
+          }
+        />
       </div>
 
       {locationsQuery.isLoading ? <LoadingState label="Загрузка локаций" /> : null}
@@ -116,36 +128,47 @@ export function CourierLocationsPage() {
         <EmptyState
           title="Курьер не назначен"
           message={locationsQuery.error?.message || 'У заказа пока нет назначенного курьера.'}
-          icon={<Truck className="h-6 w-6" />}
+          icon={<Truck />}
         />
       ) : null}
 
       {!locationsQuery.isLoading && !locationsQuery.isError && !points.length ? (
         <EmptyState
           title="Локаций нет"
-          message="Backend вернул пустой список координат."
-          icon={<MapPin className="h-6 w-6" />}
+          message="Сейчас нет курьеров с координатами."
+          icon={<MapPin />}
         />
       ) : null}
 
       {points.length ? (
-        <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
+        <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_360px]">
           <CourierMap points={points} />
-          <section className="rounded-none border border-line bg-card p-4 shadow-none">
-            <h2 className="section-title text-ink">Список точек</h2>
-            <div className="mt-3 space-y-2">
+          <section className="border-t border-line pt-3">
+            <h2 className="label-text">Точки на карте</h2>
+            <ul className="mt-1">
               {points.map((point) => (
-                <div key={point.id} className="rounded-none bg-mutedSurface px-3 py-2 text-sm">
-                  <p className="font-semibold text-ink">{point.label}</p>
-                  {point.subtitle ? (
-                    <p className="mt-1 text-muted">{point.subtitle}</p>
-                  ) : null}
-                  <p className="mt-1 text-xs text-muted">
-                    {point.lat.toFixed(6)}, {point.lon.toFixed(6)}
-                  </p>
-                </div>
+                <li key={point.id} className="flex gap-3 border-b border-line py-2.5 last:border-b-0">
+                  <span
+                    aria-hidden="true"
+                    className={clsx(
+                      'mt-1.5 h-2.5 w-2.5 shrink-0 rotate-45 rounded-[2px]',
+                      point.kind === 'courier' && 'bg-accent',
+                      point.kind === 'business' && 'bg-fg',
+                      point.kind === 'delivery' && 'bg-fg-2',
+                    )}
+                  />
+                  <div className="min-w-0">
+                    <p className="font-medium">{point.label}</p>
+                    {point.subtitle ? (
+                      <p className="mt-0.5 text-small text-fg-2">{point.subtitle}</p>
+                    ) : null}
+                    <p className="num mt-0.5 text-xs text-fg-2">
+                      {point.lat.toFixed(6)}, {point.lon.toFixed(6)}
+                    </p>
+                  </div>
+                </li>
               ))}
-            </div>
+            </ul>
           </section>
         </div>
       ) : null}

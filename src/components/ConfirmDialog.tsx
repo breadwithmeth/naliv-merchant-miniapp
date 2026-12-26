@@ -34,7 +34,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p className="text-sm leading-6 text-foreground">{message}</p>
+      <p className="text-body leading-relaxed text-fg">{message}</p>
     </Dialog>
   );
 }

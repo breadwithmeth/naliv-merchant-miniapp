@@ -6,8 +6,10 @@ import { Button } from '../components/Button';
 import { DateTimeValue } from '../components/DateTimeValue';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { Kpi } from '../components/Kpi';
 import { LoadingState } from '../components/LoadingState';
 import { MoneyValue } from '../components/MoneyValue';
+import { ScrollShadow } from '../components/ScrollShadow';
 import { StatusBadge } from '../components/StatusBadge';
 import {
   buildAddressText,
@@ -86,47 +88,48 @@ export function CourierReportsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <h1 className="page-title text-ink">Отчет по курьерам</h1>
-          <p className="mt-1 text-sm text-muted">
-            Период, суммы доставки, заказы и разрез по типам оплаты.
+    <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="page-title">Отчёт по курьерам</h1>
+          <p className="mt-2 text-body text-fg-2">
+            Суммы доставки, заказы и разрез по типам оплаты за период.
           </p>
         </div>
         <Button
-          variant="secondary"
+          variant="ghost"
+          size="icon"
           onClick={() => void reportQuery.refetch()}
-          icon={<RefreshCw className="h-4 w-4" />}
-        >
-          Обновить
-        </Button>
+          disabled={reportQuery.isFetching}
+          aria-label="Обновить отчёт"
+          icon={
+            <RefreshCw
+              className={reportQuery.isFetching ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
+              aria-hidden="true"
+            />
+          }
+        />
       </div>
 
-      <section className="rounded-none border border-line bg-card p-4 shadow-none">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+      <section className="mt-6 border-t border-line pt-3">
+        <h2 className="label-text">Период</h2>
+        <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-end">
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => applyPreset('today')}>
+            <Button variant="secondary" className="flex-1 lg:flex-none" onClick={() => applyPreset('today')}>
               Сегодня
             </Button>
-            <Button variant="secondary" onClick={() => applyPreset('yesterday')}>
+            <Button variant="secondary" className="flex-1 lg:flex-none" onClick={() => applyPreset('yesterday')}>
               Вчера
             </Button>
           </div>
-          <DateTimeField
-            label="Начало"
-            value={startDate}
-            onChange={setStartDate}
-          />
-          <DateTimeField
-            label="Конец"
-            value={endDate}
-            onChange={setEndDate}
-          />
+          <div className="grid gap-3 sm:grid-cols-2 lg:flex">
+            <DateTimeField label="Начало" value={startDate} onChange={setStartDate} />
+            <DateTimeField label="Конец" value={endDate} onChange={setEndDate} />
+          </div>
         </div>
       </section>
 
-      {reportQuery.isLoading ? <LoadingState label="Загрузка отчета" /> : null}
+      {reportQuery.isLoading ? <LoadingState label="Загрузка отчёта" /> : null}
 
       {reportQuery.isError ? (
         <ErrorState
@@ -137,103 +140,100 @@ export function CourierReportsPage() {
 
       {!reportQuery.isLoading && !reportQuery.isError ? (
         <>
-          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-            <SummaryTile label="Доставлено" value={summary.totalDeliveredOrders} />
-            <SummaryTile label="С курьером" value={summary.ordersWithCourier} />
-            <SummaryTile label="Без курьера" value={summary.ordersWithoutCourier} />
-            <SummaryTile
+          <section className="mt-8 grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 md:gap-x-6 xl:grid-cols-6">
+            <Kpi size="sm" label="Доставлено" value={summary.totalDeliveredOrders} />
+            <Kpi size="sm" label="С курьером" value={summary.ordersWithCourier} />
+            <Kpi size="sm" label="Без курьера" value={summary.ordersWithoutCourier} />
+            <Kpi
+              size="sm"
               label="Итого"
               value={<MoneyValue value={summary.totalRevenueWithServiceFee} />}
             />
-            <SummaryTile
+            <Kpi
+              size="sm"
               label="Сумма доставки"
               value={<MoneyValue value={summary.totalDeliveryRevenue} />}
             />
-            <SummaryTile
+            <Kpi
+              size="sm"
               label="Сервисный сбор"
               value={<MoneyValue value={summary.totalDeliveryServiceFee} />}
             />
           </section>
 
           {grouped.length ? (
-            <section className="overflow-hidden rounded-none border border-line bg-card shadow-none">
-              <div className="border-b border-line px-4 py-3">
-                <h2 className="section-title text-ink">Группировка по курьерам</h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-line text-sm">
-                  <thead className="bg-mutedSurface text-left label-text text-muted">
+            <section className="mt-10 border-t border-line pt-3">
+              <h2 className="label-text">По курьерам</h2>
+              <ScrollShadow className="mt-1" label="Отчёт по курьерам">
+                <table className="data-table min-w-[1080px]">
+                  <thead>
                     <tr>
-                      <th className="px-4 py-3">Курьер</th>
-                      <th className="px-4 py-3">Заказы</th>
-                      <th className="px-4 py-3">Время</th>
-                      <th className="px-4 py-3">Доставка</th>
-                      <th className="px-4 py-3">Сервисный сбор</th>
-                      <th className="px-4 py-3">Итого</th>
-                      <th className="px-4 py-3">Расчет с курьером</th>
-                      <th className="px-4 py-3">Товары и сервисный сбор</th>
-                      <th className="px-4 py-3">Типы оплаты</th>
+                      <th scope="col">Курьер</th>
+                      <th scope="col" className="!text-right">Заказы</th>
+                      <th scope="col">Время</th>
+                      <th scope="col" className="!text-right">Доставка</th>
+                      <th scope="col" className="!text-right">Сбор</th>
+                      <th scope="col" className="!text-right">Итого</th>
+                      <th scope="col">Расчёт с курьером</th>
+                      <th scope="col" className="!text-right">Товары и сбор</th>
+                      <th scope="col">Типы оплаты</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-line">
+                  <tbody>
                     {grouped.map((courier) => {
                       const isExpanded = expandedCourierIds.has(courier.courierId);
 
                       return (
                         <Fragment key={courier.courierId}>
-                          <tr className="align-top">
-                            <td className="px-4 py-3 font-semibold text-ink">
+                          <tr>
+                            <td>
                               <button
                                 type="button"
                                 onClick={() => toggleCourier(courier.courierId)}
                                 aria-expanded={isExpanded}
-                                className="flex min-w-56 items-center gap-2 text-left font-semibold text-ink transition hover:text-accent"
+                                className="-my-2 flex min-h-touch min-w-52 items-center gap-2 text-left font-semibold"
                               >
                                 {isExpanded ? (
-                                  <ChevronDown className="h-4 w-4 shrink-0" />
+                                  <ChevronDown className="h-4 w-4 shrink-0 text-fg-2" aria-hidden="true" />
                                 ) : (
-                                  <ChevronRight className="h-4 w-4 shrink-0" />
+                                  <ChevronRight className="h-4 w-4 shrink-0 text-fg-2" aria-hidden="true" />
                                 )}
                                 <span>{courier.name}</span>
                               </button>
-                              <div className="mt-2 space-y-1 text-xs font-semibold text-foreground lg:hidden">
-                                <CourierPaymentValue value={courier.courierPayment} />
-                                <p className="text-muted">
-                                  Итого: <MoneyValue value={courier.totalOrderSum} />
-                                </p>
-                              </div>
                             </td>
-                            <td className="px-4 py-3">{courier.orders}</td>
-                            <td className="px-4 py-3">{formatTimeRange(courier)}</td>
-                            <td className="px-4 py-3"><MoneyValue value={courier.deliveryRevenue} /></td>
-                            <td className="px-4 py-3">
+                            <td className="text-right">{courier.orders}</td>
+                            <td className="whitespace-nowrap text-fg-2">{formatTimeRange(courier)}</td>
+                            <td className="text-right"><MoneyValue value={courier.deliveryRevenue} /></td>
+                            <td className="text-right">
                               <MoneyValue value={courier.deliveryServiceFee} />
                             </td>
-                            <td className="px-4 py-3"><MoneyValue value={courier.totalOrderSum} /></td>
-                            <td className="px-4 py-3 font-semibold text-ink">
+                            <td className="text-right font-semibold"><MoneyValue value={courier.totalOrderSum} /></td>
+                            <td className="whitespace-nowrap font-semibold">
                               <CourierPaymentValue value={courier.courierPayment} />
                             </td>
-                            <td className="px-4 py-3">
+                            <td className="text-right">
                               <MoneyValue value={courier.orderSumWithoutDelivery} />
                             </td>
-                            <td className="min-w-72 px-4 py-3">
-                              <div className="flex flex-wrap gap-2">
+                            <td className="min-w-72">
+                              <div className="flex flex-wrap gap-1.5">
                                 {courier.paymentTypes.map((type) => (
                                   <span
                                     key={`${courier.courierId}-${type.name}`}
-                                    className="rounded-none bg-mutedSurface px-2 py-1 text-xs text-foreground"
+                                    className="rounded-sm bg-surface-2 px-2 py-1 text-xs"
                                   >
-                                    {safeText(type.name)}: {toNumber(type.orders)} /{' '}
+                                    {safeText(type.name)}: {toNumber(type.orders)} ·{' '}
                                     <MoneyValue value={getPaymentTotalWithServiceFee(type)} />{' '}
-                                    / сбор{' '}
-                                    <MoneyValue
-                                      value={
-                                        type.deliveryServiceFee ??
-                                        type.delivery_service_fee ??
-                                        type.serviceFee ??
-                                        type.service_fee
-                                      }
-                                    />
+                                    <span className="text-fg-2">
+                                      · сбор{' '}
+                                      <MoneyValue
+                                        value={
+                                          type.deliveryServiceFee ??
+                                          type.delivery_service_fee ??
+                                          type.serviceFee ??
+                                          type.service_fee
+                                        }
+                                      />
+                                    </span>
                                   </span>
                                 ))}
                               </div>
@@ -241,7 +241,7 @@ export function CourierReportsPage() {
                           </tr>
                           {isExpanded ? (
                             <tr>
-                              <td colSpan={9} className="bg-background px-4 py-4">
+                              <td colSpan={9} className="bg-surface-1 !px-3 !py-3">
                                 <CourierOrdersTable orders={courier.reportOrders} />
                               </td>
                             </tr>
@@ -251,13 +251,13 @@ export function CourierReportsPage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+              </ScrollShadow>
             </section>
           ) : (
             <EmptyState
               title="Нет данных за период"
-              message="Выберите другой период или обновите отчет."
-              icon={<CalendarDays className="h-6 w-6" />}
+              message="Выберите другой период или обновите отчёт."
+              icon={<CalendarDays />}
             />
           )}
         </>
@@ -268,70 +268,51 @@ export function CourierReportsPage() {
 
 function CourierOrdersTable({ orders }: { orders: CourierReportOrder[] }) {
   return (
-    <div className="overflow-hidden rounded-none border border-line bg-card">
-      <div className="border-b border-line px-3 py-2">
-        <p className="label-text text-muted">Заказы курьера</p>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-line text-xs">
-          <thead className="bg-mutedSurface text-left label-text text-muted">
-            <tr>
-              <th className="px-3 py-2">ID</th>
-              <th className="px-3 py-2">Время</th>
-              <th className="px-3 py-2">Статус</th>
-              <th className="px-3 py-2">Оплата</th>
-              <th className="px-3 py-2">Доставка</th>
-              <th className="px-3 py-2">Сбор</th>
-              <th className="px-3 py-2">Товары и сервисный сбор</th>
-              <th className="px-3 py-2">Итого</th>
-              <th className="px-3 py-2">Адрес</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {orders.map((order, index) => {
-              const status = toInt(order.current_status?.status, -1);
-              const serviceFee = toNumber(getOrderServiceFee(order));
-              const goodsTotal = getOrderGoodsTotal(order) + serviceFee;
-              const totalSumWithServiceFee = getOrderTotalWithServiceFee(order);
+    <div>
+      <p className="label-text">Заказы курьера</p>
+      <table className="data-table mt-1 text-small">
+        <thead>
+          <tr>
+            <th scope="col">№</th>
+            <th scope="col">Время</th>
+            <th scope="col">Статус</th>
+            <th scope="col">Оплата</th>
+            <th scope="col" className="!text-right">Доставка</th>
+            <th scope="col" className="!text-right">Сбор</th>
+            <th scope="col" className="!text-right">Товары и сбор</th>
+            <th scope="col" className="!text-right">Итого</th>
+            <th scope="col">Адрес</th>
+          </tr>
+        </thead>
+        <tbody>
+          {orders.map((order, index) => {
+            const status = toInt(order.current_status?.status, -1);
+            const serviceFee = toNumber(getOrderServiceFee(order));
+            const goodsTotal = getOrderGoodsTotal(order) + serviceFee;
+            const totalSumWithServiceFee = getOrderTotalWithServiceFee(order);
 
-              return (
-                <tr key={`${order.order_id ?? 'order'}-${index}`} className="align-top">
-                  <td className="px-3 py-2 font-semibold text-ink">
-                    <p>#{safeText(order.order_id, '-')}</p>
-                    <div className="mt-1 space-y-0.5 text-[11px] font-semibold text-foreground lg:hidden">
-                      <p>
-                        Итого: <MoneyValue value={totalSumWithServiceFee} />
-                      </p>
-                      <p>
-                        Товары и сервисный сбор: <MoneyValue value={goodsTotal} />
-                      </p>
-                      <p className="text-muted">
-                        Сбор: <MoneyValue value={serviceFee} />
-                      </p>
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    <DateTimeValue value={readOrderDateValue(order)} />
-                  </td>
-                  <td className="px-3 py-2">
-                    <StatusBadge status={status} label={order.current_status?.status_name} />
-                  </td>
-                  <td className="px-3 py-2">{safeText(order.payment_type?.name, 'Не указан')}</td>
-                  <td className="px-3 py-2"><MoneyValue value={order.delivery_price} /></td>
-                  <td className="px-3 py-2"><MoneyValue value={serviceFee} /></td>
-                  <td className="px-3 py-2"><MoneyValue value={goodsTotal} /></td>
-                  <td className="px-3 py-2 font-semibold text-ink">
-                    <MoneyValue value={totalSumWithServiceFee} />
-                  </td>
-                  <td className="min-w-72 px-3 py-2 text-foreground">
-                    {buildAddressText(order.delivery_address)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+            return (
+              <tr key={`${order.order_id ?? 'order'}-${index}`}>
+                <td className="whitespace-nowrap font-semibold">{safeText(order.order_id, '')}</td>
+                <td className="whitespace-nowrap text-fg-2">
+                  <DateTimeValue value={readOrderDateValue(order)} />
+                </td>
+                <td>
+                  <StatusBadge status={status} label={order.current_status?.status_name} />
+                </td>
+                <td className="whitespace-nowrap">{safeText(order.payment_type?.name, '')}</td>
+                <td className="text-right"><MoneyValue value={order.delivery_price} /></td>
+                <td className="text-right"><MoneyValue value={serviceFee} /></td>
+                <td className="text-right"><MoneyValue value={goodsTotal} /></td>
+                <td className="text-right font-semibold">
+                  <MoneyValue value={totalSumWithServiceFee} />
+                </td>
+                <td className="min-w-64">{buildAddressText(order.delivery_address)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -346,25 +327,16 @@ function DateTimeField({
   onChange: (date: Date) => void;
 }) {
   return (
-    <label className="block text-sm font-semibold text-ink">
-      {label}
+    <label className="block min-w-0">
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
       <input
         type="datetime-local"
         step="60"
         value={formatDateTimeInput(value)}
         onChange={(event) => onChange(parseDateTimeInput(event.target.value, value))}
-        className="field mt-2 block min-h-10 px-3 py-2 text-sm"
+        className="field num block w-full min-w-0"
       />
     </label>
-  );
-}
-
-function SummaryTile({ label, value }: { label: string; value: number | JSX.Element }) {
-  return (
-    <div className="rounded-none border border-line bg-card p-4 shadow-none">
-      <p className="label-text text-muted">{label}</p>
-      <p className="mt-2 page-title text-ink">{value}</p>
-    </div>
   );
 }
 
@@ -385,7 +357,7 @@ function CourierPaymentValue({ value }: { value: number }) {
     );
   }
 
-  return <p className="text-muted">Расчет закрыт: <MoneyValue value={0} /></p>;
+  return <p className="text-fg-2">Расчёт закрыт: <MoneyValue value={0} /></p>;
 }
 
 function groupByCourier(data?: CourierReportData): CourierBucket[] {

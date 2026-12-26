@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { FileText, Printer, RefreshCw } from 'lucide-react';
+import { ChevronLeft, FileText, Printer, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -8,10 +8,12 @@ import { Button } from '../components/Button';
 import { DateTimeValue } from '../components/DateTimeValue';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { Kpi } from '../components/Kpi';
 import { LoadingState } from '../components/LoadingState';
 import { MoneyValue } from '../components/MoneyValue';
+import { ScrollShadow } from '../components/ScrollShadow';
 import { StatusBadge } from '../components/StatusBadge';
-import { safeText, toNumber } from '../lib/format';
+import { formatTime, safeText, toNumber } from '../lib/format';
 import { queryKeys } from '../lib/query';
 import { describeShiftDocumentOffset, shiftDocumentUrl } from '../lib/shiftDocuments';
 import type { CourierShiftDocumentOrder } from '../types/api';
@@ -58,64 +60,68 @@ export function CourierShiftDocumentPage() {
   const result = describeShiftDocumentOffset(totals);
 
   return (
-    <div className="print-document space-y-5">
+    <div className="print-document">
+      <Link
+        to={doc.shift_id && doc.courier?.courier_id
+          ? `/couriers/shifts/${doc.shift_id}?courier_id=${doc.courier.courier_id}`
+          : '/couriers/shifts'}
+        className="-ml-1 mb-2 inline-flex h-touch items-center gap-1 text-body font-medium text-fg-2 hover:text-fg print:hidden"
+      >
+        <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+        Смена
+      </Link>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="page-title text-ink">
-            {safeText(doc.title, `Документ смены № ${doc.document_id}`)}
-          </h1>
-          <div className="mt-2 space-y-1 text-sm text-muted">
-            <p>Магазин: {safeText(doc.business?.name, 'Не указан')}</p>
-            <p>
-              Курьер:{' '}
-              {safeText(
-                doc.courier?.name,
-                doc.courier?.courier_id ? `ID ${doc.courier.courier_id}` : 'Не указан',
-              )}
-            </p>
-          </div>
+        <div className="min-w-0">
+          <h1 className="page-title">{safeText(doc.title, `Документ смены № ${doc.document_id}`)}</h1>
+          <p className="mt-2 text-body text-fg-2">
+            Магазин: {safeText(doc.business?.name, 'не указан')} · Курьер:{' '}
+            {safeText(
+              doc.courier?.name,
+              doc.courier?.courier_id ? `ID ${doc.courier.courier_id}` : 'не указан',
+            )}
+          </p>
         </div>
         <div className="flex gap-2 print:hidden">
           <Button
             variant="secondary"
             onClick={() => window.print()}
-            icon={<Printer className="h-4 w-4" />}
+            icon={<Printer className="h-4 w-4" aria-hidden="true" />}
           >
             Печать
           </Button>
           <Button
-            variant="secondary"
+            variant="ghost"
+            size="icon"
             onClick={() => void documentQuery.refetch()}
-            icon={<RefreshCw className="h-4 w-4" />}
-          >
-            Обновить
-          </Button>
+            disabled={documentQuery.isFetching}
+            aria-label="Обновить документ"
+            icon={
+              <RefreshCw
+                className={documentQuery.isFetching ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
+                aria-hidden="true"
+              />
+            }
+          />
         </div>
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Info label="Смена" value={doc.shift_id ? `#${doc.shift_id}` : 'Не указана'} />
-        <Info label="Начало смены" value={<DateTimeValue value={doc.shift_started_at} />} />
-        <Info label="Окончание смены" value={<DateTimeValue value={doc.shift_ended_at} />} />
-        <Info label="Документ сформирован" value={<DateTimeValue value={doc.created_at} />} />
+      <section className="mt-8 grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-4 md:gap-x-6">
+        <Kpi size="sm" label="Смена" value={doc.shift_id ? `№ ${doc.shift_id}` : '—'} />
+        <Kpi size="sm" label="Начало" value={formatTime(doc.shift_started_at) || '—'} note={formatDateOnly(doc.shift_started_at)} />
+        <Kpi size="sm" label="Окончание" value={formatTime(doc.shift_ended_at) || '—'} note={formatDateOnly(doc.shift_ended_at)} />
+        <Kpi size="sm" label="Сформирован" value={formatTime(doc.created_at) || '—'} note={formatDateOnly(doc.created_at)} />
       </section>
 
-      <section className="rounded-none border border-line bg-card p-4 shadow-none">
-        <h2 className="section-title text-ink">Итоги</h2>
-        <dl className="mt-3 divide-y divide-line text-sm">
+      <section className="mt-10 border-t border-line pt-3">
+        <h2 className="label-text">Итоги</h2>
+        <dl className="mt-1">
           <TotalRow label="Заказов" value={toNumber(totals.orders_count)} />
           <TotalRow label="Доставлено" value={toNumber(totals.delivered_orders)} />
           <TotalRow label="Зачётные отмены" value={toNumber(totals.credited_cancellations)} />
-          {autoClosed > 0 ? (
-            <TotalRow label="Закрыто автоматически" value={autoClosed} />
-          ) : null}
+          {autoClosed > 0 ? <TotalRow label="Закрыто автоматически" value={autoClosed} /> : null}
           <TotalRow label="Доставка курьеру" value={<MoneyValue value={totals.delivery_earnings} />} />
           <TotalRow label="Чаевые" value={<MoneyValue value={totals.tips_amount} />} />
-          <TotalRow
-            label="К выплате курьеру"
-            value={<MoneyValue value={totals.payout_total} />}
-            strong
-          />
+          <TotalRow label="К выплате курьеру" value={<MoneyValue value={totals.payout_total} />} strong />
           <TotalRow
             label={`Наличные к сдаче (${toNumber(totals.cash_orders_count)} зак.)`}
             value={<MoneyValue value={totals.cash_amount} />}
@@ -125,65 +131,58 @@ export function CourierShiftDocumentPage() {
         <p
           className={
             result.tone === 'zero'
-              ? 'mt-4 border border-line px-3 py-3 text-lg font-black text-ink'
-              : 'mt-4 border border-accent px-3 py-3 text-lg font-black text-accent'
+              ? 'mt-4 rounded-lg border border-line px-4 py-3 text-body-l font-semibold'
+              : 'mt-4 rounded-lg border border-accent bg-accent-bg px-4 py-3 text-body-l font-semibold text-accent-text'
           }
         >
           {result.text}
         </p>
       </section>
 
-      <section className="overflow-hidden rounded-none border border-line bg-card shadow-none">
-        <div className="border-b border-line px-4 py-3">
-          <h2 className="section-title text-ink">Заказы в документе</h2>
-        </div>
+      <section className="mt-10 border-t border-line pt-3">
+        <h2 className="label-text">Заказы в документе</h2>
         {orders.length ? (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-line text-sm">
-              <thead className="bg-mutedSurface text-left label-text text-muted">
+          <ScrollShadow className="mt-1" label="Заказы в документе">
+            <table className="data-table min-w-[720px]">
+              <thead>
                 <tr>
-                  <th className="px-4 py-3">Заказ</th>
-                  <th className="px-4 py-3">Статус</th>
-                  <th className="px-4 py-3">Оплата</th>
-                  <th className="px-4 py-3 text-right">Доставка</th>
-                  <th className="px-4 py-3 text-right">Чаевые</th>
-                  <th className="px-4 py-3 text-right">К выплате</th>
-                  <th className="px-4 py-3 text-right">Наличные</th>
+                  <th scope="col">№</th>
+                  <th scope="col">Статус</th>
+                  <th scope="col">Оплата</th>
+                  <th scope="col" className="!text-right">Доставка</th>
+                  <th scope="col" className="!text-right">Чаевые</th>
+                  <th scope="col" className="!text-right">К выплате</th>
+                  <th scope="col" className="!text-right">Наличные</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody>
                 {orders.map((order) => (
                   <DocumentOrderRow key={order.order_id} order={order} />
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollShadow>
         ) : (
-          <p className="px-4 py-5 text-sm text-muted">
-            Завершённых заказов этого магазина в документе нет.
-          </p>
+          <p className="mt-2 text-small text-fg-2">Завершённых заказов этого магазина в документе нет.</p>
         )}
       </section>
 
       {pendingOrders.length ? (
-        <section className="rounded-none border border-line bg-card p-4 shadow-none">
-          <h2 className="section-title text-ink">В пути на момент закрытия</h2>
-          <p className="mt-1 text-sm text-muted">
+        <section className="mt-10 border-t border-line pt-3">
+          <h2 className="label-text">В пути на момент закрытия</h2>
+          <p className="mt-1 text-small text-fg-2">
             Суммы по этим заказам войдут в дополнительный документ после их завершения.
           </p>
-          <ul className="mt-3 divide-y divide-line text-sm">
+          <ul className="mt-1">
             {pendingOrders.map((order) => (
               <li
                 key={order.order_id}
-                className="flex items-center justify-between gap-3 py-2"
+                className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-b-0"
               >
-                <Link
-                  to={`/orders/${order.order_id}`}
-                  className="font-semibold text-ink underline-offset-4 hover:underline"
-                >
-                  #{order.order_id}
+                <Link to={`/orders/${order.order_id}`} className="num font-semibold hover:underline">
+                  № {order.order_id}
                 </Link>
-                <span className="text-muted">{safeText(order.status_name, 'В пути')}</span>
+                <span className="text-small text-fg-2">{safeText(order.status_name, 'В пути')}</span>
               </li>
             ))}
           </ul>
@@ -191,21 +190,18 @@ export function CourierShiftDocumentPage() {
       ) : null}
 
       {relatedDocuments.length ? (
-        <section className="rounded-none border border-line bg-card p-4 shadow-none">
-          <h2 className="section-title text-ink">Другие документы смены</h2>
-          <ul className="mt-3 divide-y divide-line text-sm">
+        <section className="mt-10 border-t border-line pt-3">
+          <h2 className="label-text">Другие документы смены</h2>
+          <ul className="mt-1">
             {relatedDocuments.map((related) => (
               <li
                 key={related.document_id}
-                className="flex items-center justify-between gap-3 py-2"
+                className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-b-0"
               >
-                <Link
-                  to={shiftDocumentUrl(related.document_id)}
-                  className="font-semibold text-ink underline-offset-4 hover:underline"
-                >
+                <Link to={shiftDocumentUrl(related.document_id)} className="font-medium hover:underline">
                   {safeText(related.title, `Документ № ${related.document_id}`)}
                 </Link>
-                <span className="text-muted">
+                <span className="text-small text-fg-2">
                   <DateTimeValue value={related.created_at} />
                 </span>
               </li>
@@ -217,13 +213,11 @@ export function CourierShiftDocumentPage() {
   );
 }
 
-function Info({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="rounded-none border border-line bg-card p-4 shadow-none">
-      <p className="label-text text-muted">{label}</p>
-      <p className="mt-2 text-lg font-bold leading-tight text-ink">{value}</p>
-    </div>
-  );
+function formatDateOnly(value?: string | null) {
+  if (!value) return undefined;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(date);
 }
 
 function TotalRow({
@@ -236,43 +230,38 @@ function TotalRow({
   strong?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-2">
-      <dt className={strong ? 'font-bold text-ink' : 'text-muted'}>{label}</dt>
-      <dd className={strong ? 'font-black text-ink tabular-nums' : 'font-semibold text-ink tabular-nums'}>
-        {value}
-      </dd>
+    <div className="flex items-baseline justify-between gap-3 border-b border-line py-2.5 last:border-b-0">
+      <dt className={strong ? 'font-semibold' : 'text-fg-2'}>{label}</dt>
+      <dd className="num font-semibold">{value}</dd>
     </div>
   );
 }
 
 function DocumentOrderRow({ order }: { order: CourierShiftDocumentOrder }) {
   return (
-    <tr className={order.auto_closed ? 'bg-accent/10 align-top' : 'align-top'}>
-      <td className="px-4 py-3">
-        <Link
-          to={`/orders/${order.order_id}`}
-          className="font-semibold text-ink underline-offset-4 hover:underline"
-        >
-          #{order.order_id}
+    <tr className={order.auto_closed ? 'bg-accent-bg' : undefined}>
+      <td className="whitespace-nowrap font-semibold">
+        <Link to={`/orders/${order.order_id}`} className="hover:underline">
+          {order.order_id}
         </Link>
       </td>
-      <td className="px-4 py-3">
+      <td>
         <StatusBadge status={order.status ?? undefined} label={order.status_name} />
-        <p className="mt-1 text-xs text-muted">
+        <p className="mt-1 text-small text-fg-2">
           <DateTimeValue value={order.status_at} />
         </p>
         {order.auto_closed ? (
-          <p className="mt-1 text-xs font-semibold text-accent">
+          <p className="mt-1 text-small font-medium text-accent-text">
             закрыт автоматически — курьеру не оплачивается
           </p>
         ) : null}
       </td>
-      <td className="px-4 py-3">{safeText(order.payment_type, 'Не указан')}</td>
-      <td className="px-4 py-3 text-right"><MoneyValue value={order.delivery_pay} /></td>
-      <td className="px-4 py-3 text-right"><MoneyValue value={order.tips} /></td>
-      <td className="px-4 py-3 text-right font-semibold"><MoneyValue value={order.payout} /></td>
-      <td className="px-4 py-3 text-right">
-        {order.is_cash ? <MoneyValue value={order.cash_amount} /> : <span className="text-muted">—</span>}
+      <td className="whitespace-nowrap">{safeText(order.payment_type, '—')}</td>
+      <td className="text-right"><MoneyValue value={order.delivery_pay} /></td>
+      <td className="text-right"><MoneyValue value={order.tips} /></td>
+      <td className="text-right font-semibold"><MoneyValue value={order.payout} /></td>
+      <td className="text-right">
+        {order.is_cash ? <MoneyValue value={order.cash_amount} /> : <span className="text-fg-2">—</span>}
       </td>
     </tr>
   );

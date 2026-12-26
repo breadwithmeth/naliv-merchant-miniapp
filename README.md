@@ -8,12 +8,78 @@ React + Vite frontend for order picking and processing.
 - `npm run build` - type-check and build production assets into `dist`
 - `npm run lint` - run ESLint
 
-## API
+## Настройка API
 
-The app uses `https://njt25.naliv.kz` as `BASE_URL`.
+Адрес backend задаётся переменной окружения Vite `VITE_API_URL` (без
+завершающего слэша; по умолчанию `https://njt25.naliv.kz`):
 
-Authentication is handled by manually entering a Bearer token. The token is
-stored in `localStorage` under `auth_token` and attached to API requests.
+```bash
+cp .env.example .env   # VITE_API_URL=https://njt25.naliv.kz
+npm run dev
+```
+
+Переменная подставляется на этапе сборки (`npm run build`), поэтому для
+другого окружения сборку нужно пересобрать. Файл `.env` в git не попадает.
+
+## Вход
+
+**Комплектовщик (основной режим).** Логин и пароль сотрудника с уровнем
+доступа `PACKER`:
+
+1. `POST /api/employee/packer/auth/login` `{login, password}` → токен сотрудника.
+2. `GET /api/employee/packer/businesses` → магазины, к которым привязан
+   сотрудник. Если магазин один — он выбирается автоматически, иначе
+   показывается экран выбора. Сменить магазин можно в меню («Сменить магазин»).
+3. Все запросы идут в `/api/employee/packer/...` и несут `business_id`
+   выбранного магазина.
+
+При `401` сессия сбрасывается и открывается экран входа. При `403` «нет
+доступа к магазину» приложение возвращает на выбор магазина.
+
+**Токен магазина (резервный режим).** Ссылка «Войти по токену магазина» на
+экране входа: Bearer-токен магазина, запросы идут в старые
+`/api/business/...` / `/api/businesses/...`.
+
+Состояние входа (режим, токен, сотрудник, магазин) хранится в `localStorage`
+под ключом `picker_auth`. Старый ключ `auth_token` при первом запуске
+автоматически переносится в режим «токен магазина», так что действующие
+пользователи не разлогиниваются.
+
+## Обновления в реальном времени (SSE)
+
+Приложение держит поток событий заказов магазина:
+
+- комплектовщик: `GET /api/employee/packer/events?business_id=…`
+- токен магазина: `GET /api/business/events`
+
+Поток открывается через `fetch` с заголовком `Authorization` (токен в URL не
+передаётся). События: `ready`, `order_status` `{order_id, status, at}`;
+строки-комментарии — heartbeat сервера каждые 25 с. На `order_status`
+перечитываются список и карточка заказа, на статус `0` (новый оплаченный
+заказ) — звук, вибрация и уведомление. При обрыве — переподключение с
+задержкой 1 → 30 с. Индикатор соединения — в боковом меню / шапке.
+
+Опрос списка заказов остаётся страховкой: один общий запрос на всё
+приложение, раз в 120 с при живом SSE и раз в 30 с без него. Карточка
+заказа — 30 с / 5 с соответственно, карта курьеров — 15 с. Список
+загружается за последние два дня (с начала суток позавчера).
+
+## Передача заказа курьеру
+
+Статус «Передан курьеру» (21) комплектовщик не ставит сам. Для готового
+заказа (статус 2) кнопка «Код для курьера» запрашивает одноразовый
+4-значный код (`POST …/orders/:orderId/handoff-code`) и показывает его с
+обратным отсчётом; после истечения — «Новый код». Курьер вводит код в своём
+приложении, и заказ переходит в статус 21 автоматически (приходит по SSE).
+
+## Правила сервера
+
+Сервер отклоняет недопустимые действия ответом `409` с сообщением на
+русском (статус нельзя вернуть назад, неоплаченный заказ нельзя принять,
+«Готов к выдаче» нельзя поставить раньше минимального времени сборки —
+`retry_after_seconds` в деталях ошибки). Это сообщение показывается в
+уведомлении как есть. Клиентская 60-секундная проверка перед «Готов к
+выдаче» оставлена для удобства, но решает сервер.
 
 ## Telegram Mini App
 
@@ -23,6 +89,23 @@ the Mini App runtime on startup:
 - calls `ready()`, `expand()`, and requests fullscreen mode with
   `requestFullscreen()` when the Telegram client supports it
 - syncs Telegram viewport and safe-area values into CSS variables
-- sets Telegram header, background, and bottom bar colors to the app background
+- sets Telegram header, background, and bottom bar colors to the current theme background
 - uses Telegram's header BackButton for internal route navigation
 - triggers light haptic feedback on app buttons when available
+
+## Оформление и темы
+
+- Все цвета, шрифты, шкала текста, радиусы и фокус — CSS-переменные в
+  `src/styles/index.css` (`:root` — тёмная тема, `:root[data-theme='day']` —
+  дневная). `tailwind.config.js` превращает их в классы (`bg-surface-1`,
+  `text-fg-2`, `text-accent-text`, `text-money` …); в компонентах цвета в hex
+  не пишутся.
+- Шрифты: EB Garamond (заголовки, номера заказов, суммы — всегда с классом
+  `.num`, иначе цифры старостильные) и Inter для интерфейса.
+- Тема выбирается в «Настройках»: Тёмная / Дневная / Как в системе
+  (по умолчанию; внутри Telegram берётся `Telegram.WebApp.colorScheme`).
+  Выбор хранится в `localStorage` (`picker_theme`), встроенный скрипт в
+  `index.html` ставит тему до первой отрисовки.
+- До 768 px — нижняя панель разделов, карточка заказа на весь экран с
+  панелью главного действия внизу; от 768 px — верхняя навигация, контент до
+  1280 px; от 1024 px список заказов — таблица.

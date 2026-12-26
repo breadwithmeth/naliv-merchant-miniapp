@@ -107,3 +107,43 @@ export function safeText(value: unknown, fallback = 'Не указано') {
   if (typeof value === 'number') return String(value);
   return fallback;
 }
+
+/** Время суток «17:41». */
+export function formatTime(value: Nullable<string | number | Date>) {
+  if (value === null || value === undefined || value === '') return '';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(date);
+}
+
+/** Длительность «только что», «16 мин», «1 ч 12 мин». */
+export function formatDuration(ms: number) {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (minutes < 1) return 'только что';
+  if (minutes < 60) return `${minutes} мин`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours < 24) return rest ? `${hours} ч ${rest} мин` : `${hours} ч`;
+  const days = Math.floor(hours / 24);
+  return `${days} д ${hours % 24} ч`;
+}
+
+/** Миллисекунды от даты до `now` (null, если дата не разобрана). */
+export function elapsedSince(value: Nullable<string | Date>, now: number) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  const time = date.getTime();
+  return Number.isNaN(time) ? null : now - time;
+}
+
+/** Целые числа и суммы с неразрывными пробелами: «12 480». */
+export function formatNumber(value: unknown) {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(toNumber(value));
+}
+
+/** Значимый текст: пустые строки и заглушки вроде «-» считаются отсутствующими. */
+export function meaningfulText(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  return /^[-–—.\s]*$/.test(text) ? '' : text;
+}

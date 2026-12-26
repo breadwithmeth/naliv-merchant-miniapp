@@ -1,4 +1,4 @@
-import { request, unwrapData } from './client';
+import { request, scopedPath, unwrapData } from './client';
 import type {
   ApiEnvelope,
   CourierLocationsData,
@@ -9,12 +9,14 @@ import type {
 } from '../types/api';
 
 export async function getCourierLocations(orderId?: string | number) {
-  const params = new URLSearchParams();
-  if (orderId) params.set('order_id', String(orderId));
-
-  const suffix = params.toString() ? `?${params.toString()}` : '';
   const payload = await request<ApiEnvelope<CourierLocationsData>>(
-    `/api/businesses/couriers/locations${suffix}`,
+    scopedPath(
+      {
+        packer: '/api/employee/packer/couriers/locations',
+        business: '/api/businesses/couriers/locations',
+      },
+      { order_id: orderId },
+    ),
   );
 
   return unwrapData(payload);
@@ -25,26 +27,32 @@ export async function getCourierReports(params: {
   endDate: string;
   timeZone?: string;
 }) {
-  const searchParams = new URLSearchParams({
-    start_date: params.startDate,
-    end_date: params.endDate,
-  });
-  if (params.timeZone) searchParams.set('timezone', params.timeZone);
-
   const payload = await request<ApiEnvelope<CourierReportData>>(
-    `/api/businesses/reports/couriers?${searchParams.toString()}`,
+    scopedPath(
+      {
+        packer: '/api/employee/packer/reports/couriers',
+        business: '/api/businesses/reports/couriers',
+      },
+      {
+        start_date: params.startDate,
+        end_date: params.endDate,
+        timezone: params.timeZone,
+      },
+    ),
   );
 
   return unwrapData(payload);
 }
 
 export async function getCourierShifts(courierId?: string | number) {
-  const params = new URLSearchParams();
-  if (courierId) params.set('courier_id', String(courierId));
-
-  const suffix = params.toString() ? `?${params.toString()}` : '';
   const payload = await request<ApiEnvelope<CourierShift[] | CourierShift>>(
-    `/api/businesses/reports/courier-shifts${suffix}`,
+    scopedPath(
+      {
+        packer: '/api/employee/packer/reports/courier-shifts',
+        business: '/api/businesses/reports/courier-shifts',
+      },
+      { courier_id: courierId },
+    ),
   );
 
   const data = unwrapData(payload);
@@ -63,12 +71,14 @@ export async function getCourierShiftDetail(params: {
   shiftId: string | number;
   courierId: string | number;
 }) {
-  const searchParams = new URLSearchParams({
-    courier_id: String(params.courierId),
-  });
-
   const payload = await request<ApiEnvelope<CourierShift>>(
-    `/api/businesses/reports/courier-shifts/${params.shiftId}?${searchParams.toString()}`,
+    scopedPath(
+      {
+        packer: `/api/employee/packer/reports/courier-shifts/${params.shiftId}`,
+        business: `/api/businesses/reports/courier-shifts/${params.shiftId}`,
+      },
+      { courier_id: params.courierId },
+    ),
   );
 
   return unwrapData(payload);
@@ -80,15 +90,19 @@ export async function getCourierShiftDocuments(params: {
   page?: number;
   limit?: number;
 } = {}) {
-  const searchParams = new URLSearchParams();
-  if (params.courierId) searchParams.set('courier_id', String(params.courierId));
-  if (params.shiftId) searchParams.set('shift_id', String(params.shiftId));
-  if (params.page) searchParams.set('page', String(params.page));
-  if (params.limit) searchParams.set('limit', String(params.limit));
-
-  const suffix = searchParams.toString() ? `?${searchParams.toString()}` : '';
   const payload = await request<ApiEnvelope<CourierShiftDocumentsData>>(
-    `/api/businesses/reports/courier-shift-documents${suffix}`,
+    scopedPath(
+      {
+        packer: '/api/employee/packer/reports/courier-shift-documents',
+        business: '/api/businesses/reports/courier-shift-documents',
+      },
+      {
+        courier_id: params.courierId,
+        shift_id: params.shiftId,
+        page: params.page,
+        limit: params.limit,
+      },
+    ),
   );
 
   const data = unwrapData(payload);
@@ -100,7 +114,10 @@ export async function getCourierShiftDocuments(params: {
 
 export async function getCourierShiftDocument(documentId: string | number) {
   const payload = await request<ApiEnvelope<{ document?: CourierShiftDocument }>>(
-    `/api/businesses/reports/courier-shift-documents/${documentId}`,
+    scopedPath({
+      packer: `/api/employee/packer/reports/courier-shift-documents/${documentId}`,
+      business: `/api/businesses/reports/courier-shift-documents/${documentId}`,
+    }),
   );
 
   return unwrapData(payload)?.document ?? null;

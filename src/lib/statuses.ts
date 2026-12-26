@@ -24,12 +24,17 @@ export const STATUS_NAMES: Record<number, string> = {
   71: 'Возврат завершен',
 };
 
+/**
+ * Статусы, которые комплектовщик выставляет сам, и соответствующий путь
+ * бизнес-API (PATCH /api/businesses/orders/:id/status/<path>).
+ * 21 «Передан курьеру» сюда не входит: его ставит сервер, когда курьер
+ * подтверждает 4-значный код выдачи.
+ */
 export const STATUS_TRANSITIONS: Record<number, string> = {
   1: 'accepted',
   11: 'seen',
   12: 'collecting',
   2: 'ready',
-  21: 'handed-to-courier',
 };
 
 export const CANCEL_REASONS = [
@@ -58,27 +63,54 @@ export function canCancelOrder(status?: number | null) {
 export function getNextAction(status?: number | null) {
   switch (status) {
     case 0:
-      return { label: 'Принять заказ', nextStatus: 1, transitionPath: 'accepted' };
+      return { label: 'Принять заказ', nextStatus: 1 };
     case 1:
     case 11:
-      return { label: 'Начать сборку', nextStatus: 12, transitionPath: 'collecting' };
+      return { label: 'Начать сборку', nextStatus: 12 };
     case 12:
-      return { label: 'Готов к выдаче', nextStatus: 2, transitionPath: 'ready' };
-    case 2:
-      return {
-        label: 'Передать курьеру',
-        nextStatus: 21,
-        transitionPath: 'handed-to-courier',
-      };
+      return { label: 'Готов к выдаче', nextStatus: 2 };
     default:
       return null;
   }
 }
 
-export function getStatusTone(status?: number | null) {
-  if ([5, 50, 51, 52, 53, 54, 6, 67, 68].includes(status ?? -1)) return 'danger';
-  if ([4, 21, 3, 31].includes(status ?? -1)) return 'success';
-  if ([12, 2].includes(status ?? -1)) return 'warning';
-  if ([0, 66, 60, 61].includes(status ?? -1)) return 'neutral';
-  return 'info';
+/** Заказ готов и ждёт курьера: можно выдать код передачи. */
+export function canIssueHandoffCode(status?: number | null) {
+  return status === 2;
+}
+
+export type StatusTone = 'fresh' | 'neutral' | 'ok' | 'muted' | 'bad' | 'warn';
+
+/**
+ * Тон бейджа статуса. Цвет — только дополнительный сигнал: название статуса
+ * показывается всегда.
+ */
+export function getStatusTone(status?: number | null): StatusTone {
+  switch (status) {
+    case 0:
+      return 'fresh';
+    case 2:
+      return 'ok';
+    case 4:
+      return 'muted';
+    case 5:
+    case 50:
+    case 51:
+    case 52:
+    case 53:
+    case 54:
+    case 6:
+    case 66:
+    case 67:
+    case 68:
+      return 'bad';
+    case 60:
+    case 61:
+    case 7:
+    case 71:
+      return 'warn';
+    default:
+      // 1, 11, 12, 21, 3, 31 и неизвестные
+      return 'neutral';
+  }
 }

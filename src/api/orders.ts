@@ -1,6 +1,8 @@
-import { request, unwrapData } from './client';
+import { request, scopedPath, unwrapData } from './client';
+import { STATUS_TRANSITIONS } from '../lib/statuses';
 import type {
   ApiEnvelope,
+  HandoffCodeData,
   OrderDetailsData,
   OrdersData,
 } from '../types/api';
@@ -10,17 +12,15 @@ export async function getOrders(params: {
   limit?: number;
   dateFrom?: string;
 }) {
-  const searchParams = new URLSearchParams({
-    page: String(params.page ?? 1),
-    limit: String(params.limit ?? 10),
-  });
-
-  if (params.dateFrom) {
-    searchParams.set('date_from', params.dateFrom);
-  }
-
   const payload = await request<ApiEnvelope<OrdersData>>(
-    `/api/business/orders?${searchParams.toString()}`,
+    scopedPath(
+      { packer: '/api/employee/packer/orders', business: '/api/business/orders' },
+      {
+        page: params.page ?? 1,
+        limit: params.limit ?? 10,
+        date_from: params.dateFrom,
+      },
+    ),
   );
 
   return unwrapData(payload);
@@ -28,30 +28,52 @@ export async function getOrders(params: {
 
 export async function getOrderDetails(orderId: string | number) {
   const payload = await request<ApiEnvelope<OrderDetailsData>>(
-    `/api/business/orders/${orderId}`,
+    scopedPath({
+      packer: `/api/employee/packer/orders/${orderId}`,
+      business: `/api/business/orders/${orderId}`,
+    }),
   );
 
   return unwrapData(payload);
 }
 
-export async function updateOrderStatus(
-  orderId: string | number,
-  transitionPath: string,
-) {
-  await request(`/api/businesses/orders/${orderId}/status/${transitionPath}`, {
-    method: 'PATCH',
-    expectedStatus: 200,
-  });
+/**
+ * Смена статуса заказа: 1 — принят, 11 — просмотрен, 12 — собирается, 2 — готов.
+ * Комплектовщик: PATCH .../status { status }, бизнес-токен: PATCH .../status/<transition>.
+ */
+export async function updateOrderStatus(orderId: string | number, nextStatus: number) {
+  const transitionPath = STATUS_TRANSITIONS[nextStatus];
+  if (!transitionPath) {
+    throw new Error(`Переход в статус ${nextStatus} не поддерживается`);
+  }
+
+  await request(
+    scopedPath({
+      packer: `/api/employee/packer/orders/${orderId}/status`,
+      business: `/api/businesses/orders/${orderId}/status/${transitionPath}`,
+    }),
+    {
+      method: 'PATCH',
+      expectedStatus: 200,
+      body: JSON.stringify({ status: nextStatus }),
+    },
+  );
 
   return true;
 }
 
 export async function cancelOrder(orderId: string | number, status: number) {
-  await request(`/api/businesses/orders/${orderId}/status/cancel`, {
-    method: 'PATCH',
-    expectedStatus: 200,
-    body: JSON.stringify({ status }),
-  });
+  await request(
+    scopedPath({
+      packer: `/api/employee/packer/orders/${orderId}/status/cancel`,
+      business: `/api/businesses/orders/${orderId}/status/cancel`,
+    }),
+    {
+      method: 'PATCH',
+      expectedStatus: 200,
+      body: JSON.stringify({ status }),
+    },
+  );
 
   return true;
 }
@@ -62,7 +84,10 @@ export async function updateOrderItemAmount(params: {
   amount: number;
 }) {
   await request(
-    `/api/business/orders/${params.orderId}/items/${params.itemRelationId}`,
+    scopedPath({
+      packer: `/api/employee/packer/orders/${params.orderId}/items/${params.itemRelationId}`,
+      business: `/api/business/orders/${params.orderId}/items/${params.itemRelationId}`,
+    }),
     {
       method: 'PATCH',
       expectedStatus: 200,
@@ -71,4 +96,21 @@ export async function updateOrderItemAmount(params: {
   );
 
   return true;
+}
+
+/** Одноразовый 4-значный код, который курьер вводит при получении заказа (статус 2 → 21). */
+export async function createHandoffCode(orderId: string | number) {
+  const payload = await request<ApiEnvelope<HandoffCodeData>>(
+    scopedPath({
+      packer: `/api/employee/packer/orders/${orderId}/handoff-code`,
+      business: `/api/businesses/orders/${orderId}/handoff-code`,
+    }),
+    { method: 'POST' },
+  );
+
+  const data = unwrapData(payload);
+  if (!data?.code) {
+    throw new Error('Сервер не вернул код выдачи');
+  }
+  return data;
 }

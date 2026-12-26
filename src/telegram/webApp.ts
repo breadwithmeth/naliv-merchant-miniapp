@@ -18,7 +18,8 @@ type TelegramEventName =
   | 'safeAreaChanged'
   | 'contentSafeAreaChanged'
   | 'fullscreenChanged'
-  | 'fullscreenFailed';
+  | 'fullscreenFailed'
+  | 'themeChanged';
 
 type TelegramEventCallback = (eventData?: unknown) => void;
 
@@ -56,9 +57,6 @@ declare global {
     };
   }
 }
-
-const TELEGRAM_BACKGROUND = '#0A0A0A';
-const TELEGRAM_ACCENT = '#FF3D00';
 
 export function getTelegramWebApp() {
   return window.Telegram?.WebApp;
@@ -117,9 +115,7 @@ export function initializeTelegramMiniApp() {
   if (!webApp) return undefined;
 
   document.documentElement.classList.add('telegram-mini-app');
-  webApp.setHeaderColor?.(TELEGRAM_BACKGROUND);
-  webApp.setBackgroundColor?.(TELEGRAM_BACKGROUND);
-  webApp.setBottomBarColor?.(TELEGRAM_BACKGROUND);
+  // Цвета шапки/фона Telegram выставляет useThemeSync (по токену --bg).
   webApp.disableVerticalSwipes?.();
 
   const sync = () => syncTelegramLayout(webApp);
@@ -150,6 +146,16 @@ export function triggerTelegramImpact() {
   getTelegramWebApp()?.HapticFeedback?.impactOccurred?.('light');
 }
 
-export function getTelegramAccentColor() {
-  return TELEGRAM_ACCENT;
+/** Красит шапку, фон и нижнюю панель Telegram в цвет фона текущей темы. */
+export function syncTelegramColors(background: string) {
+  const webApp = getTelegramWebApp();
+  if (!webApp) return;
+
+  try {
+    webApp.setHeaderColor?.(background);
+    webApp.setBackgroundColor?.(background);
+    webApp.setBottomBarColor?.(background);
+  } catch {
+    // Старые клиенты Telegram могут не поддерживать произвольный цвет.
+  }
 }

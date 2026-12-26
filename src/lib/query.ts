@@ -1,6 +1,8 @@
 export const queryKeys = {
-  orders: (page: number) => ['orders', page] as const,
-  orderCounters: () => ['orders', 'counters'] as const,
+  packerBusinesses: () => ['packer-businesses'] as const,
+  /** Все списки заказов (для invalidate). */
+  ordersAll: () => ['orders'] as const,
+  orders: (page: number, dateFrom: string) => ['orders', page, dateFrom] as const,
   order: (orderId: string | number) => ['order', String(orderId)] as const,
   courierLocations: (orderId?: string | number) =>
     ['courier-locations', orderId ? String(orderId) : 'all'] as const,

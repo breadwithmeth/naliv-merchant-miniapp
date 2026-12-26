@@ -1,16 +1,75 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Единый файл темы. Все цвета, шрифты, размеры текста, радиусы и фокус —
+ * здесь; страницы и компоненты ссылаются только на эти токены (через
+ * классы Tailwind из tailwind.config.js). Цвета задаются каналами RGB,
+ * чтобы работала прозрачность вида `bg-accent/10`.
+ *
+ * Тёмная тема — по умолчанию, дневная — `:root[data-theme='day']`.
+ */
 :root {
-  color: #fafafa;
-  background: #0a0a0a;
+  /* Палитра: тёмная */
+  --bg: 20 19 20; /* #141314 */
+  --surface-1: 28 27 28; /* #1c1b1c */
+  --surface-2: 35 33 35; /* #232123 */
+  --surface-3: 44 42 44; /* #2c2a2c */
+  --line: 58 56 54; /* #3a3836 — только разделители */
+  --control: 110 106 101; /* #6e6a65 — рамки полей и контурных кнопок, 3.4:1 */
+  --fg: 242 239 232; /* #f2efe8 */
+  --fg-2: 168 166 160; /* #a8a6a0 */
+  --accent: 255 61 0; /* #ff3d00 */
+  --on-accent: 20 19 20; /* #141314 — белый на акценте не проходит по контрасту */
+  --accent-text: 255 106 61; /* #ff6a3d */
+  --accent-bg: 46 21 8; /* #2e1508 */
+  --warn: 232 178 92; /* #e8b25c */
+  --warn-bg: 43 34 20; /* #2b2214 */
+  --ok: 156 197 151; /* #9cc597 */
+  --ok-bg: 24 36 26; /* #18241a */
+  --bad: 232 138 108; /* #e88a6c */
+  --bad-bg: 45 26 21; /* #2d1a15 */
+  --scrim: 0 0 0;
+  --shadow: 0 0 0;
+
+  /* Шрифты */
+  --font-display: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --font-ui: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Шкала текста (телефон) */
+  --text-label: 11px;
+  --text-small: 13px;
+  --text-body: 15px;
+  --text-body-l: 16px;
+  --text-money: 26px;
+  --text-kpi: 30px;
+  --text-kpi-lg: 44px;
+  --text-order: 40px;
+  --text-display: 36px;
+  --text-display-md: 48px;
+  --text-display-lg: 56px;
+
+  /* Радиусы — максимум 8 */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* Размеры касания */
+  --touch: 44px;
+  --field: 48px;
+  --primary-action: 56px;
+
+  color-scheme: dark;
+  color: rgb(var(--fg));
+  background: rgb(var(--bg));
+  font-family: var(--font-ui);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+
   --app-viewport-height: 100vh;
   --app-viewport-stable-height: 100vh;
   --app-safe-top: 0px;
@@ -43,24 +102,72 @@
   );
 }
 
+/* Палитра: дневная */
+:root[data-theme='day'] {
+  --bg: 246 244 239; /* #f6f4ef */
+  --surface-1: 255 255 255; /* #ffffff */
+  --surface-2: 239 236 229; /* #efece5 */
+  --surface-3: 230 226 217; /* #e6e2d9 */
+  --line: 217 213 204; /* #d9d5cc */
+  --control: 138 133 124; /* #8a857c */
+  --fg: 26 25 24; /* #1a1918 */
+  --fg-2: 95 91 85; /* #5f5b55 */
+  --accent: 255 61 0; /* #ff3d00 */
+  --on-accent: 20 19 20; /* #141314 */
+  --accent-text: 168 44 0; /* #a82c00 */
+  --accent-bg: 255 227 214; /* #ffe3d6 */
+  --warn: 122 75 0; /* #7a4b00 */
+  --warn-bg: 246 231 200; /* #f6e7c8 */
+  --ok: 47 107 52; /* #2f6b34 */
+  --ok-bg: 227 239 223; /* #e3efdf */
+  --bad: 155 52 20; /* #9b3414 */
+  --bad-bg: 247 224 216; /* #f7e0d8 */
+  --scrim: 26 25 24;
+  --shadow: 26 25 24;
+
+  color-scheme: light;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --text-display: var(--text-display-md);
+    --text-kpi: 34px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --text-display: var(--text-display-lg);
+  }
+}
+
+html {
+  overflow-x: hidden;
+}
+
 html,
 body,
 #root {
   width: 100%;
   max-width: 100%;
   min-height: 100%;
+  background: rgb(var(--bg));
+}
+
+/* clip, а не hidden: hidden превращает body/#root в контейнер прокрутки и ломает sticky. */
+body,
+#root {
   overflow-x: hidden;
-  background: #0a0a0a;
+  overflow-x: clip;
 }
 
 body {
   min-height: var(--app-viewport-stable-height, 100vh);
   margin: 0;
-  background:
-    linear-gradient(rgba(10, 10, 10, 0.985), rgba(10, 10, 10, 0.985)),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23noise)' opacity='.55'/%3E%3C/svg%3E");
-  color: #fafafa;
-  font-family: "Inter Tight", Inter, system-ui, sans-serif;
+  color: rgb(var(--fg));
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  line-height: 1.45;
 }
 
 .telegram-mini-app body,
@@ -85,6 +192,11 @@ textarea {
   font: inherit;
 }
 
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 .leaflet-container {
   height: 100%;
   width: 100%;
@@ -93,116 +205,199 @@ textarea {
 
 .map-pin {
   display: block;
-  width: 24px;
-  height: 24px;
-  border: 2px solid #fafafa;
-  border-radius: 0;
-  box-shadow: none;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgb(var(--bg));
+  border-radius: var(--radius-sm);
   transform: rotate(45deg);
 }
 
 .map-pin-courier {
-  background: #ff3d00;
+  background: rgb(var(--accent));
 }
 
 .map-pin-business {
-  background: #fafafa;
+  background: rgb(var(--fg));
 }
 
 .map-pin-delivery {
-  background: #737373;
+  background: rgb(var(--fg-2));
 }
 
 #html5-qrcode-button-camera-permission,
 #html5-qrcode-button-camera-start,
 #html5-qrcode-button-camera-stop,
 #html5-qrcode-button-file-selection {
-  min-height: 40px;
-  border-radius: 0;
-  background: #ff3d00;
-  padding: 8px 12px;
-  color: #0a0a0a;
-  font-weight: 700;
+  min-height: var(--touch);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: rgb(var(--accent));
+  padding: 8px 16px;
+  color: rgb(var(--on-accent));
+  font-weight: 600;
+}
+
+#html5-qrcode-anchor-scan-type-change {
+  color: rgb(var(--fg-2)) !important;
 }
 
 @layer base {
   ::selection {
-    background: #ff3d00;
-    color: #0a0a0a;
+    background: rgb(var(--accent));
+    color: rgb(var(--on-accent));
   }
 
   a {
     color: inherit;
+    text-decoration: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
   }
 }
 
 @layer components {
+  /* Числа антиквой: EB Garamond по умолчанию набирает старостильные цифры. */
+  .num {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
   .page-title {
     max-width: 100%;
-    font-size: 1.5rem;
+    font-family: var(--font-display);
+    font-size: var(--text-display);
+    font-weight: 500;
     line-height: 1;
-    font-weight: 900;
     letter-spacing: 0;
     overflow-wrap: anywhere;
+    font-variant-numeric: lining-nums tabular-nums;
   }
 
   .section-title {
     max-width: 100%;
-    font-size: 1rem;
-    line-height: 1.1;
-    font-weight: 800;
-    letter-spacing: 0;
+    font-size: 17px;
+    line-height: 1.3;
+    font-weight: 600;
     overflow-wrap: anywhere;
   }
 
   .label-text {
-    font-family: "JetBrains Mono", "Fira Code", monospace;
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0;
+    font-family: var(--font-ui);
+    font-size: var(--text-label);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
+    color: rgb(var(--fg-2));
   }
 
   .field {
-    min-height: 3rem;
-    border: 1px solid #262626;
-    border-radius: 0;
-    background: #1a1a1a;
-    color: #fafafa;
+    box-sizing: border-box;
+    min-height: var(--field);
+    border: 1px solid rgb(var(--control));
+    border-radius: var(--radius-lg);
+    background: rgb(var(--surface-1));
+    color: rgb(var(--fg));
+    font-size: var(--text-body-l); /* 16px — иначе iOS увеличивает страницу */
+    padding-left: 12px;
+    padding-right: 12px;
     outline: none;
-    transition: border-color 150ms cubic-bezier(0.25, 0, 0, 1);
+    transition: border-color 150ms ease;
   }
 
   .field::placeholder {
-    color: #737373;
+    color: rgb(var(--fg-2));
   }
 
-  .field:focus {
-    border-color: #ff3d00;
+  .field:focus,
+  .field:focus-within {
+    border-color: rgb(var(--fg));
+  }
+
+  .field:has(:focus-visible) {
+    outline: 2px solid rgb(var(--fg));
+    outline-offset: 2px;
+  }
+
+  .field[aria-invalid='true'],
+  .field[data-invalid='true'] {
+    border-color: rgb(var(--bad));
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .data-table th {
+    padding: 12px 12px 10px;
+    border-bottom: 1px solid rgb(var(--line));
+    text-align: left;
+    font-size: var(--text-label);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: rgb(var(--fg-2));
+  }
+
+  .data-table td {
+    padding: 12px;
+    border-bottom: 1px solid rgb(var(--line));
+    vertical-align: top;
+  }
+
+  .data-table th:first-child,
+  .data-table td:first-child {
+    padding-left: 0;
+  }
+
+  .data-table th:last-child,
+  .data-table td:last-child {
+    padding-right: 0;
   }
 }
 
-@media (min-width: 640px) {
-  @layer components {
-    .page-title {
-      font-size: 2.25rem;
-    }
-
-    .section-title {
-      font-size: 1.125rem;
-    }
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
   }
 }
 
-@media (min-width: 1024px) {
-  @layer components {
-    .page-title {
-      font-size: 3.25rem;
-    }
+@layer components {
+  .skeleton {
+    border-radius: var(--radius-sm);
+    background: rgb(var(--surface-3));
+    animation: skeleton-pulse 1.4s ease-in-out infinite;
+  }
+}
 
-    .section-title {
-      font-size: 1.5rem;
-    }
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

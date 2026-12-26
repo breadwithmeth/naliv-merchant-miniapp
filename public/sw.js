@@ -30,6 +30,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  // API (если VITE_API_URL указывает на тот же origin) и SSE-поток не кэшируем.
+  if (url.pathname.startsWith('/api/')) return;
+  if ((request.headers.get('Accept') || '').includes('text/event-stream')) return;
+
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request).catch(() => caches.match('/')),

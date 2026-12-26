@@ -18,7 +18,10 @@ export function useTelegramBackButton() {
     const backButton = getTelegramWebApp()?.BackButton;
     if (!backButton) return undefined;
 
-    const isRoot = location.pathname === '/' || location.pathname === '/login';
+    const isRoot =
+      location.pathname === '/' ||
+      location.pathname === '/login' ||
+      location.pathname === '/select-business';
     if (isRoot) {
       backButton.hide();
     } else {

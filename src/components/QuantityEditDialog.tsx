@@ -58,22 +58,33 @@ export function QuantityEditDialog({
     >
       <div className="space-y-4">
         <div>
-          <p className="text-sm font-semibold text-ink">{item?.name || 'Товар'}</p>
-          <p className="mt-1 text-sm text-muted">Текущее количество: {currentAmount}</p>
+          <p className="text-body-l font-medium">{item?.name || 'Товар'}</p>
+          <p className="num mt-1 text-small text-fg-2">Сейчас в заказе: {currentAmount}</p>
         </div>
-        <label className="block text-sm font-medium text-ink" htmlFor="amount">
-          Новое количество
-        </label>
-        <input
-          id="amount"
-          type="number"
-          min="0.01"
-          step="0.01"
-          value={amount}
-          onChange={(event) => setAmount(Number(event.target.value))}
-          className="field w-full px-3 py-2 text-sm"
-        />
-        {error ? <p className="text-sm text-accent">{error}</p> : null}
+        <div>
+          <label className="mb-1.5 block text-sm font-medium" htmlFor="amount">
+            Новое количество
+          </label>
+          <input
+            id="amount"
+            type="number"
+            inputMode="decimal"
+            min="0.01"
+            step="0.01"
+            value={amount}
+            onChange={(event) => setAmount(Number(event.target.value))}
+            className="field num w-full"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'amount-error' : undefined}
+          />
+          {error ? (
+            <p id="amount-error" className="mt-1.5 text-small text-bad">
+              {error}
+            </p>
+          ) : (
+            <p className="mt-1.5 text-small text-fg-2">Можно только уменьшить.</p>
+          )}
+        </div>
       </div>
     </Dialog>
   );

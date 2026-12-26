@@ -9,6 +9,8 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { MoneyValue } from '../components/MoneyValue';
+import { ScrollShadow } from '../components/ScrollShadow';
+import { buttonClassName } from '../components/buttonStyles';
 import { safeText, toNumber } from '../lib/format';
 import { queryKeys } from '../lib/query';
 import type { CourierShift } from '../types/api';
@@ -28,37 +30,47 @@ export function CourierShiftsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <h1 className="page-title text-ink">Смены курьеров</h1>
-          <p className="mt-1 text-sm text-muted">
-            Список смен по всем курьерам или по конкретному ID.
+    <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="page-title">Смены курьеров</h1>
+          <p className="mt-2 text-body text-fg-2">
+            Все смены или смены одного курьера по его ID.
           </p>
         </div>
         <Button
-          variant="secondary"
+          variant="ghost"
+          size="icon"
           onClick={() => void shiftsQuery.refetch()}
-          icon={<RefreshCw className="h-4 w-4" />}
-        >
-          Обновить
-        </Button>
+          disabled={shiftsQuery.isFetching}
+          aria-label="Обновить список смен"
+          icon={
+            <RefreshCw
+              className={shiftsQuery.isFetching ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
+              aria-hidden="true"
+            />
+          }
+        />
       </div>
 
-      <form
-        onSubmit={submit}
-        className="flex flex-col gap-2 rounded-none border border-line bg-card p-4 shadow-none sm:flex-row sm:items-end"
-      >
-        <label className="block flex-1 text-sm font-semibold text-ink">
+      <form onSubmit={submit} className="mt-6 border-t border-line pt-3">
+        <label htmlFor="courier-id" className="label-text mb-1.5 block">
           ID курьера
+        </label>
+        <div className="flex gap-2 md:max-w-md">
           <input
+            id="courier-id"
             value={inputCourierId}
             onChange={(event) => setInputCourierId(event.target.value)}
-            className="field mt-2 w-full px-3 py-2 text-sm"
-            placeholder="Оставьте пустым для всех"
+            className="field num min-w-0 flex-1"
+            placeholder="Пусто — все курьеры"
+            inputMode="numeric"
+            enterKeyHint="search"
           />
-        </label>
-        <Button type="submit">Показать</Button>
+          <Button type="submit" variant="secondary">
+            Показать
+          </Button>
+        </div>
       </form>
 
       {shiftsQuery.isLoading ? <LoadingState label="Загрузка смен" /> : null}
@@ -73,34 +85,34 @@ export function CourierShiftsPage() {
       {!shiftsQuery.isLoading && !shiftsQuery.isError && !shiftsQuery.data?.length ? (
         <EmptyState
           title="Смены не найдены"
-          message="Backend вернул пустой список смен."
-          icon={<Route className="h-6 w-6" />}
+          message={courierId ? 'У этого курьера нет смен.' : 'Сервер вернул пустой список смен.'}
+          icon={<Route />}
         />
       ) : null}
 
       {shiftsQuery.data?.length ? (
-        <section className="overflow-hidden rounded-none border border-line bg-card shadow-none">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-line text-sm">
-              <thead className="bg-mutedSurface text-left label-text text-muted">
-                <tr>
-                  <th className="px-4 py-3">Курьер</th>
-                  <th className="px-4 py-3">Начало</th>
-                  <th className="px-4 py-3">Окончание</th>
-                  <th className="px-4 py-3">Статус</th>
-                  <th className="px-4 py-3">Заказы</th>
-                  <th className="px-4 py-3">Сумма</th>
-                  <th className="px-4 py-3 text-right">Детали</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {shiftsQuery.data.map((shift) => (
-                  <ShiftRow key={getShiftId(shift)} shift={shift} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <ScrollShadow className="mt-6" label="Смены курьеров">
+          <table className="data-table min-w-[760px]">
+            <thead>
+              <tr>
+                <th scope="col">Курьер</th>
+                <th scope="col">Начало</th>
+                <th scope="col">Окончание</th>
+                <th scope="col">Статус</th>
+                <th scope="col" className="!text-right">Заказы</th>
+                <th scope="col" className="!text-right">Сумма</th>
+                <th scope="col">
+                  <span className="sr-only">Детали</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shiftsQuery.data.map((shift) => (
+                <ShiftRow key={getShiftId(shift)} shift={shift} />
+              ))}
+            </tbody>
+          </table>
+        </ScrollShadow>
       ) : null}
     </div>
   );
@@ -112,22 +124,25 @@ function ShiftRow({ shift }: { shift: CourierShift }) {
   const detailUrl = `/couriers/shifts/${shiftId}?courier_id=${courierId ?? ''}`;
 
   return (
-    <tr className="align-middle">
-      <td className="px-4 py-3 font-semibold text-ink">
+    <tr>
+      <td className="font-semibold">
         {safeText(shift.courier?.name ?? shift.courier?.login, 'Курьер')}
       </td>
-      <td className="px-4 py-3"><DateTimeValue value={shift.started_at} /></td>
-      <td className="px-4 py-3"><DateTimeValue value={shift.ended_at} /></td>
-      <td className="px-4 py-3">{safeText(shift.status, 'Не указан')}</td>
-      <td className="px-4 py-3">{toNumber(shift.orders_count ?? shift.totals?.orders_count)}</td>
-      <td className="px-4 py-3">
+      <td className="text-fg-2"><DateTimeValue value={shift.started_at} /></td>
+      <td className="text-fg-2">
+        {shift.ended_at ? <DateTimeValue value={shift.ended_at} /> : null}
+      </td>
+      <td>{safeText(shift.status, '')}</td>
+      <td className="text-right">{toNumber(shift.orders_count ?? shift.totals?.orders_count)}</td>
+      <td className="text-right font-semibold">
         <MoneyValue value={shift.total_amount ?? shift.totals?.total_amount} />
       </td>
-      <td className="px-4 py-3 text-right">
-        <Link to={detailUrl}>
-          <Button variant="secondary" className="min-h-9 px-3 py-1.5">
-            Открыть
-          </Button>
+      <td className="w-px text-right">
+        <Link
+          to={detailUrl}
+          className={buttonClassName('secondary', 'default', '-my-2 min-h-touch px-3')}
+        >
+          Открыть
         </Link>
       </td>
     </tr>
