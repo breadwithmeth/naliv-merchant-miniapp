@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import {
   cancelOrder,
+  handoffWithoutCourier,
   getOrderDetails,
   updateOrderItemAmount,
   updateOrderStatus,
@@ -18,6 +19,7 @@ import { DateTimeValue } from '../components/DateTimeValue';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { HandoffCodeDialog } from '../components/HandoffCodeDialog';
+import { HandoffWithoutCourierDialog } from '../components/HandoffWithoutCourierDialog';
 import { Kpi } from '../components/Kpi';
 import { LoadingState } from '../components/LoadingState';
 import { MoneyValue } from '../components/MoneyValue';
@@ -42,6 +44,9 @@ import { getOrderServiceFee, getOrderTotalWithServiceFee } from '../lib/orderTot
 import { queryKeys } from '../lib/query';
 import {
   canCancelOrder,
+  canHandoffWithoutCourier,
+  HANDOFF_WITHOUT_COURIER_REASONS,
+  type HandoffWithoutCourierReason,
   canIssueHandoffCode,
   getNextAction,
   isPaymentBlockedStatus,
@@ -71,6 +76,7 @@ export function OrderDetailPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [handoffOpen, setHandoffOpen] = useState(false);
+  const [noCourierOpen, setNoCourierOpen] = useState(false);
   /** До какого момента сервер просил подождать со сменой статуса (409 + retry_after). */
   const [retryUntil, setRetryUntil] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -177,6 +183,19 @@ export function OrderDetailPage() {
     },
   });
 
+  const noCourierMutation = useMutation({
+    mutationFn: (reason: HandoffWithoutCourierReason) => handoffWithoutCourier(orderId!, reason),
+    onSuccess: (_data, reason) => {
+      const label = HANDOFF_WITHOUT_COURIER_REASONS.find((item) => item.reason === reason)?.label;
+      showToast({ type: 'success', title: 'Заказ закрыт без курьера', message: label });
+      setNoCourierOpen(false);
+      invalidateOrder();
+    },
+    onError: (error) => {
+      showMutationError('Не удалось отметить выдачу', error);
+    },
+  });
+
   useEffect(() => {
     if (!orderId || status !== 1 || autoSeenRef.current === orderId) return;
 
@@ -273,6 +292,8 @@ export function OrderDetailPage() {
   };
 
   const canCancel = canCancelOrder(status);
+  // Заказ с курьером закрывает курьер; бэкенд это тоже проверяет (409).
+  const canNoCourier = canHandoffWithoutCourier(status, Boolean(order?.courier));
   const showHandoff = canIssueHandoffCode(status) || handoffOpen;
   const secondaryActions = [
     {
@@ -282,6 +303,11 @@ export function OrderDetailPage() {
     {
       label: 'Курьер на карте',
       onSelect: () => navigate(`/orders/${orderId}/locations`),
+    },
+    {
+      label: 'Выдан без курьера…',
+      onSelect: () => setNoCourierOpen(true),
+      hidden: !canNoCourier,
     },
     {
       label: 'Отменить заказ…',
@@ -305,7 +331,7 @@ export function OrderDetailPage() {
         </button>
         <span className="text-body font-medium">Заказ</span>
         <OverflowMenu
-          label="Ещё: обновить, курьер на карте, отменить заказ"
+          label="Ещё: обновить, курьер на карте, выдан без курьера, отменить заказ"
           items={order ? secondaryActions : secondaryActions.slice(0, 1)}
         />
       </header>
@@ -331,6 +357,11 @@ export function OrderDetailPage() {
             >
               Курьер на карте
             </Button>
+            {canNoCourier ? (
+              <Button variant="secondary" onClick={() => setNoCourierOpen(true)}>
+                Выдан без курьера…
+              </Button>
+            ) : null}
             {canCancel ? (
               <Button variant="danger" onClick={() => setCancelOpen(true)}>
                 Отменить заказ…
@@ -622,6 +653,13 @@ export function OrderDetailPage() {
           onClose={() => setHandoffOpen(false)}
         />
       ) : null}
+
+      <HandoffWithoutCourierDialog
+        open={noCourierOpen}
+        busy={noCourierMutation.isPending}
+        onClose={() => setNoCourierOpen(false)}
+        onConfirm={(reason) => noCourierMutation.mutate(reason)}
+      />
 
       <CancelOrderDialog
         open={cancelOpen}

@@ -75,6 +75,35 @@ export function getNextAction(status?: number | null) {
 }
 
 /** Заказ готов и ждёт курьера: можно выдать код передачи. */
+/**
+ * «Выдан без курьера»: заказ уходит не через курьера из приложения.
+ * Бэкенд: POST .../orders/:id/handoff { reason } (docs/order-autopilot.md в бэкенде).
+ */
+export const HANDOFF_WITHOUT_COURIER_REASONS = [
+  {
+    reason: 'pickup',
+    label: 'Клиент забрал сам',
+    hint: 'Заказ сразу станет «Доставлен».',
+  },
+  {
+    reason: 'own_delivery',
+    label: 'Своя доставка или такси',
+    hint: 'Заказ станет «В пути» и закроется как доставленный через 2 часа.',
+  },
+  {
+    reason: 'client_refused',
+    label: 'Клиент отказался',
+    hint: 'Заказ будет отменён с причиной «Клиент отказался».',
+  },
+] as const;
+
+export type HandoffWithoutCourierReason = (typeof HANDOFF_WITHOUT_COURIER_REASONS)[number]['reason'];
+
+export function canHandoffWithoutCourier(status?: number | null, hasCourier?: boolean) {
+  if (hasCourier) return false;
+  return typeof status === 'number' && [0, 1, 11, 12, 2].includes(status);
+}
+
 export function canIssueHandoffCode(status?: number | null) {
   return status === 2;
 }

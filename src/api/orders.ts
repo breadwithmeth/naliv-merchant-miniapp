@@ -1,5 +1,5 @@
 import { request, scopedPath, unwrapData } from './client';
-import { STATUS_TRANSITIONS } from '../lib/statuses';
+import { STATUS_TRANSITIONS, type HandoffWithoutCourierReason } from '../lib/statuses';
 import type {
   ApiEnvelope,
   HandoffCodeData,
@@ -113,4 +113,24 @@ export async function createHandoffCode(orderId: string | number) {
     throw new Error('Сервер не вернул код выдачи');
   }
   return data;
+}
+
+/** «Выдан без курьера»: клиент забрал сам, своя доставка или клиент отказался. */
+export async function handoffWithoutCourier(
+  orderId: string | number,
+  reason: HandoffWithoutCourierReason,
+) {
+  await request(
+    scopedPath({
+      packer: `/api/employee/packer/orders/${orderId}/handoff`,
+      business: `/api/businesses/orders/${orderId}/handoff`,
+    }),
+    {
+      method: 'POST',
+      expectedStatus: 200,
+      body: JSON.stringify({ reason }),
+    },
+  );
+
+  return true;
 }
