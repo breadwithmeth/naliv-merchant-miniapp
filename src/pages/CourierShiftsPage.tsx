@@ -132,7 +132,7 @@ function ShiftRow({ shift }: { shift: CourierShift }) {
       <td className="text-fg-2">
         {shift.ended_at ? <DateTimeValue value={shift.ended_at} /> : null}
       </td>
-      <td>{safeText(shift.status, '')}</td>
+      <td>{shiftStatusLabel(shift.status)}</td>
       <td className="text-right">{toNumber(shift.orders_count ?? shift.totals?.orders_count)}</td>
       <td className="text-right font-semibold">
         <MoneyValue value={shift.total_amount ?? shift.totals?.total_amount} />
@@ -147,6 +147,18 @@ function ShiftRow({ shift }: { shift: CourierShift }) {
       </td>
     </tr>
   );
+}
+
+function shiftStatusLabel(status?: string | null) {
+  switch (String(status ?? '').toUpperCase()) {
+    case 'CLOSED':
+      return 'Закрыта';
+    case 'ACTIVE':
+    case 'OPEN':
+      return 'Идёт';
+    default:
+      return safeText(status, '');
+  }
 }
 
 function getShiftId(shift: CourierShift) {

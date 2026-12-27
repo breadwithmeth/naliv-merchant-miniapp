@@ -57,6 +57,8 @@ export function CourierShiftDetailPage() {
 
   const paymentTypes = shift.payment_types ?? [];
   const orders = shift.orders ?? [];
+  // Отчёт по смене адресов не передаёт: пустую колонку не показываем.
+  const showAddress = orders.some((order) => Boolean(order.delivery_address));
   const shiftTotal = orders.length
     ? orders.reduce((sum, order) => sum + getOrderTotalWithServiceFee(order), 0)
     : toNumber(shift.totals?.total_amount ?? shift.total_amount);
@@ -136,7 +138,7 @@ export function CourierShiftDetailPage() {
                 <tr>
                   <th scope="col">№</th>
                   <th scope="col">Статус</th>
-                  <th scope="col">Адрес</th>
+                  {showAddress ? <th scope="col">Адрес</th> : null}
                   <th scope="col">Оплата</th>
                   <th scope="col" className="!text-right">Сумма</th>
                   <th scope="col">Создан</th>
@@ -144,7 +146,7 @@ export function CourierShiftDetailPage() {
               </thead>
               <tbody>
                 {orders.map((order) => (
-                  <OrderRow key={String(order.order_id)} order={order} />
+                  <OrderRow key={String(order.order_id)} order={order} showAddress={showAddress} />
                 ))}
               </tbody>
             </table>
@@ -164,7 +166,7 @@ function formatDateOnly(value?: string | null) {
   return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(date);
 }
 
-function OrderRow({ order }: { order: CourierReportOrder }) {
+function OrderRow({ order, showAddress }: { order: CourierReportOrder; showAddress: boolean }) {
   const status = toInt(order.current_status?.status, -1);
   const canceled = [5, 50, 51, 52, 53, 54].includes(status);
 
@@ -172,9 +174,13 @@ function OrderRow({ order }: { order: CourierReportOrder }) {
     <tr className={canceled ? 'text-fg-2' : undefined}>
       <td className="whitespace-nowrap font-semibold">{safeText(order.order_id, '')}</td>
       <td>
-        <StatusBadge status={status} label={order.current_status?.status_name} />
+        {order.current_status ? (
+          <StatusBadge status={status} label={order.current_status.status_name} />
+        ) : (
+          <span className="text-fg-2">—</span>
+        )}
       </td>
-      <td className="min-w-64">{buildAddressText(order.delivery_address)}</td>
+      {showAddress ? <td className="min-w-64">{buildAddressText(order.delivery_address)}</td> : null}
       <td className="whitespace-nowrap">{safeText(order.payment_type?.name, '')}</td>
       <td className={canceled ? 'text-right line-through' : 'text-right'}>
         <MoneyValue value={getOrderTotalWithServiceFee(order)} />
